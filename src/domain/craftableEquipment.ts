@@ -37,10 +37,13 @@ export function findCraftableEquipment(
     weapon: { direct: [], oneDrone: [] }, chest: { direct: [], oneDrone: [] },
     head: { direct: [], oneDrone: [] }, arm: { direct: [], oneDrone: [] }, leg: { direct: [], oneDrone: [] },
   };
-  if (routeRegionIds.length === 0) return result;
   for (const slot of equipmentSlots) {
     for (const item of epicEquipmentOptions(data.equipment, slot, weaponTypeId, characterId)) {
-      if (item.usage && !item.usage.countsForCrafting) continue;
+      if (item.usage && !item.usage.countsForCrafting) {
+        result[slot].direct.push({ item, droneMaterial: null });
+        continue;
+      }
+      if (routeRegionIds.length === 0) continue;
       try {
         const selection = { ...emptyEpicEquipmentSelection(), [slot]: item.id };
         const materials = calculateSelectedEquipmentMaterials(selection, weaponTypeId, data, characterId)

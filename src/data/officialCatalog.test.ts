@@ -7,6 +7,10 @@ import { calculateSelectedEquipmentMaterials, startingInventoryForWeapon } from 
 import { emptyEpicEquipmentSelection, epicEquipmentOptions, selectEpicEquipment } from '../domain/equipmentSelection';
 import { applyCharacterEquipmentRules, resetChangeableEquipment } from '../domain/specialEquipment';
 import { findCraftableEquipment } from '../domain/craftableEquipment';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CraftableEquipmentPanel } from '../components/CraftableEquipmentPanel';
+import { EquipmentSelectionPanel } from '../components/EquipmentSelectionPanel';
 
 const fixture: OfficialProjection = {
   fetchedAt: '2026-01-01T00:00:00.000Z',
@@ -106,7 +110,13 @@ describe('character-specific official equipment', () => {
     expect(resetChangeableEquipment(selection, data, priya).head).toBe(selection.head);
     expect(calculateSelectedEquipmentMaterials(selection, 'guitar', data, priya).basicMaterials).toEqual([]);
     expect(epicEquipmentOptions(data.equipment, 'head', 'crossbow', nadine).map((entry) => entry.id)).not.toContain(selection.head);
-    expect(findCraftableEquipment(['harbor'], 'guitar', data.materialAvailability, data, priya).head.direct).toEqual([]);
+    for (const route of [[], ['harbor'], ['warehouse']]) {
+      const candidates = findCraftableEquipment(route, 'guitar', data.materialAvailability, data, priya);
+      expect(candidates.head.direct.map(({ item }) => item.id)).toEqual([selection.head]);
+      expect(candidates.head.oneDrone).toEqual([]);
+    }
+    const switched = applyCharacterEquipmentRules(selection, data, nadine);
+    expect(switched.head).toBeNull();
   });
 
   it('offers three Echion passive variants with different official stats and no ingredients', () => {
@@ -123,7 +133,43 @@ describe('character-specific official equipment', () => {
     }
     expect(selectEpicEquipment(selection, 'weapon', null, 'vf-prosthetic', data.equipment, echion)).toEqual(selection);
     expect(epicEquipmentOptions(data.equipment, 'weapon', 'crossbow', nadine).some((entry) => entry.usage)).toBe(false);
-    expect(findCraftableEquipment(['harbor'], 'vf-prosthetic', data.materialAvailability, data, echion).weapon.direct).toEqual([]);
+    for (const route of [[], ['harbor'], ['warehouse']]) {
+      const candidates = findCraftableEquipment(route, 'vf-prosthetic', data.materialAvailability, data, echion);
+      expect(candidates.weapon.direct.map(({ item }) => item.id)).toEqual(choices.map((item) => item.id));
+      expect(candidates.weapon.oneDrone).toEqual([]);
+    }
+    expect(resetChangeableEquipment(selection, data, echion).weapon).toBe(selection.weapon);
+    expect(applyCharacterEquipmentRules(selection, data, nadine).weapon).toBeNull();
+  });
+
+  it('renders passive equipment without route errors in either equipment panel', () => {
+    const noop = () => {};
+    const priyaSelection = applyCharacterEquipmentRules(emptyEpicEquipmentSelection(), data, priya);
+    const priyaCandidates = findCraftableEquipment(['warehouse'], 'guitar', data.materialAvailability, data, priya);
+    const priyaMap = renderToStaticMarkup(createElement(CraftableEquipmentPanel, {
+      candidates: priyaCandidates, equipment: data.equipment, characterId: priya,
+      selection: priyaSelection, weaponTypeId: 'guitar', hasRoute: true, droneQuantities: {},
+      onChange: noop, onReset: noop,
+    }));
+    const priyaGoal = renderToStaticMarkup(createElement(EquipmentSelectionPanel, {
+      equipment: data.equipment, characterId: priya, selection: priyaSelection,
+      weaponTypeId: 'guitar', onChange: noop, onReset: noop,
+    }));
+    for (const html of [priyaMap, priyaGoal]) {
+      expect(html).toContain('만개하는 선율');
+      expect(html).toContain('aria-disabled="true"');
+      expect(html).not.toContain('현재 경로에서 제작 불가');
+      expect(html).not.toContain('dropdown-trigger--unavailable');
+    }
+    const echionSelection = { ...emptyEpicEquipmentSelection(), weapon: 'official:item:12' };
+    const echionMap = renderToStaticMarkup(createElement(CraftableEquipmentPanel, {
+      candidates: findCraftableEquipment(['warehouse'], 'vf-prosthetic', data.materialAvailability, data, echion),
+      equipment: data.equipment, characterId: echion, selection: echionSelection,
+      weaponTypeId: 'vf-prosthetic', hasRoute: true, droneQuantities: {}, onChange: noop, onReset: noop,
+    }));
+    expect(echionMap).not.toContain('현재 경로에서 제작 불가');
+    expect(echionMap).not.toContain('dropdown-trigger--unavailable');
+    for (const name of ['데스애더퀸', '블랙맘바킹', '슈퍼사이드와인더']) expect(echionMap).toContain(name);
   });
 
   it('shares a verified multi-output intermediate across equipment and preserves surplus', () => {

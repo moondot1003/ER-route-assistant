@@ -200,6 +200,7 @@ export default function App() {
           <LumiaMapPanel regions={catalog.regions.map((region) => ({ ...region, ...regionMapPositions[region.id] }))} activeRoute={activeRoute} onResetRoute={() => updateRoute([])}
             onToggleRegion={(regionId) => updateRoute(toggleRouteRegion(activeRoute, regionId, new Set(catalog.regions.map((region) => region.id))))}>
             <CraftableEquipmentPanel candidates={craftable} equipment={catalog.equipment}
+              characterId={selectedCharacterId}
               selection={selectedEpicEquipment} weaponTypeId={selectedWeaponTypeId} hasRoute={activeRoute.length > 0}
               droneQuantities={materialPlan.droneQuantities}
               onChange={selectCraftable} onReset={() => setSelection((current) => ({ ...current, equipment:
