@@ -5,6 +5,7 @@ import { buildMaterialAvailability } from './materialAvailability';
 import { regionMapPositions } from './regionMapPositions';
 import { startingWeaponNames } from './startingWeaponNames';
 import { createIconMetadata } from './iconMetadata';
+import { hasVerifiedHyperloopDeparture } from './localRouteMovement';
 
 export interface OfficialProjection {
   characters: { code: number; name: string; weapons: string[]; resource?: string | null }[];
@@ -12,6 +13,8 @@ export interface OfficialProjection {
     weaponType: string | null; ingredients: number[]; hasUnresolvedIngredient: boolean;
     initialCount?: number | null; stats: Record<string, number> }[];
   areas: { code: number; name: string; apiName: string; hasHyperloop: boolean }[];
+  adjacentAreas?: { areaCode: number; nearByAreaCode: number }[];
+  gatheringAreas?: { itemCode: number; areaCodes: number[] }[];
   spawns: { areaCode: number; itemCode: number; group: number }[];
   fetchedAt: string;
   unavailableItemNames?: number;
@@ -123,11 +126,18 @@ export function createOfficialCatalog(raw: OfficialProjection): GameData {
     ingredients: forceCore.ingredients.map((code) => ({ itemId: itemId(code), quantity: 1 })),
   }] : [];
   const recipes = [...verifiedMaterialRecipes, ...forceCoreRecipe, ...equipmentRecipes];
+  const regionIdForCode = (code: number) => regionIdByCode.get(code);
   const officialRegions = raw.areas.flatMap((area) => {
     const id = regionIdByCode.get(area.code);
     if (!id || !regionMapPositions[id]) return [];
     const itemCodes = [...new Set(raw.spawns.filter((spawn) => spawn.areaCode === area.code).map((spawn) => spawn.itemCode))];
-    return [{ id, name: area.name, items: itemCodes.flatMap((code) => {
+    const adjacentRegionIds = [...new Set((raw.adjacentAreas ?? []).filter((edge) => edge.areaCode === area.code)
+      .map((edge) => regionIdForCode(edge.nearByAreaCode)).filter((neighbor): neighbor is string => !!neighbor))];
+    // Area marks Alley as installed, but player verification found no directly usable device there.
+    // Require both the live flag and verified departure access; border access must include its neighbor.
+    return [{ id, name: area.name, hasHyperloop: area.hasHyperloop === true && hasVerifiedHyperloopDeparture(id), adjacentRegionIds,
+      ...(id === 'police-station' && adjacentRegionIds.includes('temple') ? { boundaryHyperloopRegionId: 'temple' } : {}),
+      items: itemCodes.flatMap((code) => {
       const item = byCode.get(code);
       return item ? [{ itemId: itemId(code), itemName: item.name, quantity: 0 }] : [];
     }) }];
@@ -136,7 +146,12 @@ export function createOfficialCatalog(raw: OfficialProjection): GameData {
   const fieldGatheringRules = localSnapshot.fieldGatheringRules.flatMap((rule) => {
     const name = localItemName.get(rule.materialId);
     const code = name && uniqueCodeByName.get(name);
-    return code ? [{ materialId: itemId(code), availableRegionIds: rule.availableRegionIds.filter((id) => availableRegionIds.has(id)) }] : [];
+    if (!code) return [];
+    const matchedRegionIds = raw.gatheringAreas
+      ? [...new Set(raw.gatheringAreas.filter((entry) => entry.itemCode === code)
+        .flatMap((entry) => entry.areaCodes.map(regionIdForCode).filter((id): id is string => !!id)))]
+      : rule.availableRegionIds.filter((id) => availableRegionIds.has(id));
+    return matchedRegionIds.length ? [{ materialId: itemId(code), availableRegionIds: matchedRegionIds }] : [];
   });
   const starting = localSnapshot.startingInventory;
   function mappedItem(id: string): string | undefined {
@@ -189,7 +204,8 @@ export function createOfficialCatalog(raw: OfficialProjection): GameData {
       sources: { characters: 'official API Character, CharacterMastery and Korean l10n',
         equipment: 'official API ItemWeapon, ItemArmor and Korean l10n',
         materials: 'official API item tables and Korean l10n', recipes: 'official makeMaterial1/2; equipment output 1 from player-confirmed rule; intermediate output from verified references checked against initialCount where available',
-        regions: 'official API Area and ItemSpawn; presence only', fieldGathering: 'player-provided rules',
+        regions: 'official API Area, NearByArea and ItemSpawn; spawn presence only',
+        fieldGathering: raw.gatheringAreas ? 'official NaviCollectAndHunt locations for verified field materials' : 'player-provided rules',
         startingInventory: 'weapon-type starter references matched to live official Common item IDs; shirt and shoes from player reference' }, officialIds },
     characters: raw.characters.map((entry) => ({ id: characterId(entry.code), name: entry.name,
       supportedWeaponTypes: [...new Set(entry.weapons.map((type) => weaponType(type)).filter((type): type is WeaponTypeId => !!type))] }))

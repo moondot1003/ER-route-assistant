@@ -12,8 +12,10 @@ function rows() {
       { code: 7000603, traitGroup: 'Havoc', traitType: 'Sub1', active: false }],
     TacticalSkillSetGroup: [{ group: 60, modeType: 0, icon: 'VSkillIcon_4000000', active: true },
       { group: 61, modeType: 0, icon: 'VSkillIcon_4000001', active: false }],
-    Area: [{ code: 10, name: 'Harbor', areaType: 'Lumia', modeType: '1,2,3' }],
+    Area: [{ code: 10, name: 'Harbor', areaType: 'Lumia', modeType: '1,2,3', isHyperLoopInstalled: false }],
+    NearByArea: [{ areaCode: 10, nearByAreaCode: 20 }],
     ItemSpawn: [{ areaCode: 10, itemCode: 200, areaSpawnGroup: 1, dropCount: 8 }],
+    NaviCollectAndHunt: [{ itemCode: 200, areaCodeList: '10' }],
   };
 }
 const localization = 'Character/Name/1┃재키\nItem/Name/100┃실험 무기\nItem/Name/200┃실험 재료\nArea/Name/Harbor┃항구\nTrait/Name/7000601┃실험 특성\nSkill/Group/Name/4000000┃실험 전술스킬';
@@ -43,6 +45,8 @@ describe('official API request scope', () => {
     expect(projected.tacticalSkills).toHaveLength(1);
     expect(projected.traits).toHaveLength(1);
     expect(projected.spawns).toEqual([{ areaCode: 10, itemCode: 200, group: 1 }]);
+    expect(projected.adjacentAreas).toEqual([]);
+    expect(projected.gatheringAreas).toEqual([{ itemCode: 200, areaCodes: [10] }]);
   });
   it('excludes an unnamed item and marks its ingredient as unresolved', () => {
     const data = rows();
@@ -57,7 +61,7 @@ describe('official API request scope', () => {
     const client = createOfficialApi({ fetchImpl, readKey: async () => 'private-key', intervalMs: 0 });
     const [first, second] = await Promise.all([client.load(), client.load()]);
     expect(first).toBe(second);
-    expect(calls).toHaveLength(13);
+    expect(calls).toHaveLength(15);
     expect(calls.slice(0, -1).every((call) => call.key === 'private-key')).toBe(true);
     expect(calls.at(-1).key).toBeUndefined();
   });

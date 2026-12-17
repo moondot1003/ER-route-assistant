@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createOfficialCatalog, type OfficialProjection } from './officialCatalog';
 import { calculateBasicMaterials } from '../domain/craftingCalculator';
 import { acquisitionForBasicMaterialWithData } from './craftingRequirements';
-import { recommendRoutes } from '../domain/routeRecommendations';
+import { evaluateOrderedRoute, recommendRoutes } from '../domain/routeRecommendations';
 import { calculateSelectedEquipmentMaterials, startingInventoryForWeapon } from './craftingRequirements';
 import { emptyEpicEquipmentSelection, epicEquipmentOptions, selectEpicEquipment } from '../domain/equipmentSelection';
 import { applyCharacterEquipmentRules, resetChangeableEquipment } from '../domain/specialEquipment';
@@ -31,6 +31,18 @@ const fixture: OfficialProjection = {
 };
 
 describe('official projection adapter', () => {
+  it('does not turn the Alley API flag into an unverified direct hyperloop departure', () => {
+    const movementFixture: OfficialProjection = { ...fixture, areas: [...fixture.areas,
+      { code: 70, name: '골목길', apiName: 'Alley', hasHyperloop: true },
+      { code: 40, name: '개울', apiName: 'Stream', hasHyperloop: true }], adjacentAreas: [] };
+    const data = createOfficialCatalog(movementFixture);
+    expect(data.regions.find((region) => region.id === 'alley')?.hasHyperloop).toBe(false);
+    expect(data.regions.find((region) => region.id === 'stream')?.hasHyperloop).toBe(true);
+    const material = [{ itemId: 'official:item:3', name: '덧댄 가죽', quantity: 1,
+      acquisition: 'container' as const, unitsPerAcquisition: 1, droneUnitsPerCall: 1 }];
+    expect(evaluateOrderedRoute(material, ['alley', 'stream'], data.materialAvailability, data.regions)).toBeNull();
+    expect(evaluateOrderedRoute(material, ['stream', 'alley'], data.materialAvailability, data.regions)).not.toBeNull();
+  });
   it('uses official IDs while keeping verified recipe quantities and route membership', () => {
     const data = createOfficialCatalog(fixture);
     expect(data.metadata.officialIds.items.get('official:item:4')).toBe('4');
@@ -87,8 +99,10 @@ const characterFixture: OfficialProjection = {
   ],
   areas: [
     { code: 10, name: '항구', apiName: 'Harbor', hasHyperloop: false },
-    { code: 20, name: '창고', apiName: 'Warehouse', hasHyperloop: false },
+    { code: 20, name: '창고', apiName: 'Warehouse', hasHyperloop: true },
   ],
+  adjacentAreas: [{ areaCode: 10, nearByAreaCode: 20 }, { areaCode: 20, nearByAreaCode: 10 }],
+  gatheringAreas: [{ itemCode: 4, areaCodes: [20] }],
   spawns: [
     { areaCode: 10, itemCode: 6, group: 1 },
     { areaCode: 10, itemCode: 8, group: 1 },
@@ -98,6 +112,16 @@ const characterFixture: OfficialProjection = {
 
 describe('character-specific official equipment', () => {
   const data = createOfficialCatalog(characterFixture);
+  it('uses official adjacency, hyperloop origins, and verified gathering locations', () => {
+    expect(data.regions.find((region) => region.id === 'harbor')).toMatchObject({
+      adjacentRegionIds: ['warehouse'], hasHyperloop: false,
+    });
+    expect(data.regions.find((region) => region.id === 'warehouse')).toMatchObject({
+      adjacentRegionIds: ['harbor'], hasHyperloop: false,
+    });
+    expect(data.fieldGatheringRules.find((rule) => rule.materialId === 'official:item:4')?.availableRegionIds)
+      .toEqual(['warehouse']);
+  });
   const nadine = 'official:character:6';
   const echion = 'official:character:44';
   const priya = 'official:character:51';
@@ -110,7 +134,7 @@ describe('character-specific official equipment', () => {
       ['고무', 1], ['나뭇가지', 1], ['쌍안경', 1],
     ]);
     const acquired = materials.map((entry) => acquisitionForBasicMaterialWithData(entry, data));
-    expect(recommendRoutes(acquired, data.regions, data.materialAvailability, 5)[0]?.orderedRegionIds).toEqual(['harbor']);
+    expect(recommendRoutes(acquired, data.regions, data.materialAvailability, 5)[0]?.orderedRegionIds).toEqual(['warehouse']);
   });
 
   it('automatically locks Priya head equipment and excludes its ingredients', () => {

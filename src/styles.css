@@ -146,7 +146,7 @@ button, select { font: inherit; }
 .route-rank { color: #a6ddd3; font-weight: 800; }
 .route-areas { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .route-meta { color: #c5d2dd; white-space: nowrap; }
-.route-note { margin: 12px 0 0; color: #94a5b5; font-size: 11px; }
+.route-travel { grid-column: 2 / -1; color: #a6ddd3; font-size: 11px; line-height: 1.4; }
 .route-shortfall-note { margin: -7px 0 0; color: #e8bdad; font-size: 12px; }
 
 footer { margin-top: 25px; color: #8696a8; font-size: 12px; text-align: center; }

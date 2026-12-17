@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { normalizeWeaponRoutePage, findWeaponRouteById } from './weaponRoutes.mjs';
 
 const ORIGIN = 'https://open-api.bser.io';
-const TABLES = ['Character', 'CharacterMastery', 'ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable', 'Area', 'ItemSpawn', 'Trait', 'TacticalSkillSetGroup'];
+const TABLES = ['Character', 'CharacterMastery', 'ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable', 'Area', 'NearByArea', 'ItemSpawn', 'NaviCollectAndHunt', 'Trait', 'TacticalSkillSetGroup'];
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class ApiError extends Error {
@@ -142,10 +142,15 @@ export function projectOfficialData(tables, localizationText) {
   if (areas.some((row) => !numeric(row.code) || !row.name)) throw new ApiError('incomplete-area-data');
   if (new Set(items.map((row) => row.code)).size !== items.length) throw new ApiError('duplicate-item-code');
   const areaCodes = new Set(areas.map((row) => row.code));
+  const adjacentAreas = tables.NearByArea.filter((row) => areaCodes.has(row.areaCode) && areaCodes.has(row.nearByAreaCode))
+    .map((row) => ({ areaCode: row.areaCode, nearByAreaCode: row.nearByAreaCode }));
+  const gatheringAreas = tables.NaviCollectAndHunt.filter((row) => numeric(row.itemCode) && validItems.has(row.itemCode))
+    .map((row) => ({ itemCode: row.itemCode, areaCodes: String(row.areaCodeList).split(',').map(Number)
+      .filter((code) => areaCodes.has(code)) }));
   const spawns = tables.ItemSpawn.filter((row) => areaCodes.has(row.areaCode) && validItems.has(row.itemCode))
     .map((row) => ({ areaCode: row.areaCode, itemCode: row.itemCode, group: row.areaSpawnGroup }));
   if (characters.length < 1 || items.length < 1 || areas.length < 1 || spawns.length < 1) throw new ApiError('incomplete-official-data');
-  return { characters, items, areas, spawns, tacticalSkills, traits,
+  return { characters, items, areas, adjacentAreas, gatheringAreas, spawns, tacticalSkills, traits,
     unavailableItemNames: itemRows.length - namedItemCodes.size,
     fetchedAt: new Date().toISOString() };
 }

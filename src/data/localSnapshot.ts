@@ -11,6 +11,7 @@ import { regionLootSample, REGION_LOOT_SOURCE, commonItemId } from './regionLoot
 import { fieldGatheringRules } from './fieldGatheringRules';
 import { startingEquipmentReference } from './startingEquipmentReference';
 import { createIconMetadata } from './iconMetadata';
+import { localRouteMovement } from './localRouteMovement';
 
 const items = new Map([...commonItemReferences, ...materialCatalog, ...equipmentCatalog]
   .map((item) => [item.id, { id: item.id, name: item.name, rarity: item.rarity }] as const));
@@ -41,7 +42,7 @@ export const localSnapshot: GameData = {
   items: [...items.values()],
   recipes: [...craftingRecipes, ...materialRecipes],
   startingInventory: startingEquipmentReference,
-  regions: regionLootSample,
+  regions: regionLootSample.map((region) => ({ ...region, ...localRouteMovement(region.id) })),
   fieldGatheringRules,
   materialAvailability: buildMaterialAvailability(regionLootSample, fieldGatheringRules),
   acquisitionUnits: { containerDefault: 1, fieldDefault: 2, byItemId: new Map([[commonItemId('고철'), 2]]) },

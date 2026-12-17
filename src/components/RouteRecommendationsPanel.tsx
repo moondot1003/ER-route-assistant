@@ -30,9 +30,14 @@ export function RouteRecommendationsPanel({ recommendations, regions, hasSelecti
                 <span className="route-rank">{index + 1}</span>
                 <span className="route-areas">{route.orderedRegionIds.map((id) => names.get(id) ?? id).join(' → ')}</span>
                 <span className="route-meta">{route.orderedRegionIds.length}지역 · 드론 {route.droneCalls}회{route.droneMaterialName ? ` · ${route.droneMaterialName}` : ''}</span>
+                {route.travelLegs.some((leg) => leg.viaRegionIds.length > 0) && <span className="route-travel">
+                  {route.travelLegs.filter((leg) => leg.viaRegionIds.length > 0).map((leg) =>
+                    `${names.get(leg.fromRegionId) ?? leg.fromRegionId} → ${names.get(leg.toRegionId) ?? leg.toRegionId}: ` +
+                    `${leg.viaRegionIds.map((id) => names.get(id) ?? id).join(' → ')} 경유 · ` +
+                    (leg.method === 'walk-then-hyperloop' ? '도보 후 하이퍼루프' : '도보')).join(' / ')}
+                </span>}
               </button>
             </li>)}
           </ol>}
-    <p className="route-note">상자 지역은 고정 샘플, 채집 지역은 플레이어 제공 규칙입니다. 배치량·이동 시간은 반영하지 않습니다.</p>
   </section>;
 }

@@ -155,7 +155,8 @@ export interface GameData {
   items: readonly { id: string; name: string; rarity: Rarity; isBasicMaterial?: boolean }[];
   recipes: readonly CraftingRecipe[];
   startingInventory: StartingInventoryDefinition;
-  regions: readonly { id: string; name: string; items: readonly { itemId: string; itemName: string; quantity: number }[] }[];
+  regions: readonly { id: string; name: string; items: readonly { itemId: string; itemName: string; quantity: number }[];
+    adjacentRegionIds?: readonly string[]; hasHyperloop?: boolean; boundaryHyperloopRegionId?: string }[];
   fieldGatheringRules: readonly { materialId: string; availableRegionIds: readonly string[] }[];
   materialAvailability: ReadonlyMap<string, ReadonlySet<string>>;
   acquisitionUnits: {
