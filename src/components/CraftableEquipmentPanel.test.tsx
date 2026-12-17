@@ -28,6 +28,8 @@ describe('craftable equipment panel', () => {
       weaponTypeId: null, hasRoute: true, droneQuantities: {}, onChange: () => {}, onReset: () => {},
     }));
     expect(html).toContain(item.name);
+    expect(html).toContain(`<span>${item.name}</span>`);
+    expect(html).not.toContain('icon-glyph');
     expect(html).toContain('현재 경로에서 제작 불가');
     expect(html).toContain('rarity-epic');
   });

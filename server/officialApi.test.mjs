@@ -7,11 +7,13 @@ function rows() {
     ItemWeapon: [{ code: 100, modeType: 0, itemGrade: 'Epic', weaponType: 'OneHandSword', makeMaterial1: 200, makeMaterial2: 0, initialCount: 1, attackPower: 12 }],
     ItemArmor: [{ code: 400, modeType: '4,7', itemGrade: 'Epic' }], ItemMisc: [{ code: 200, modeType: 0, itemGrade: 'Common' }],
     ItemSpecial: [{ code: 300, modeType: '4,7', itemGrade: 'Epic' }], ItemConsumable: [{ code: 500, modeType: '4,7' }],
+    Trait: [{ code: 7000601, traitGroup: 'Havoc', traitType: 'Core' }],
+    TacticalSkillSetGroup: [{ group: 60, modeType: 0, icon: 'VSkillIcon_4000000' }],
     Area: [{ code: 10, name: 'Harbor', areaType: 'Lumia', modeType: '1,2,3' }],
     ItemSpawn: [{ areaCode: 10, itemCode: 200, areaSpawnGroup: 1, dropCount: 8 }],
   };
 }
-const localization = 'Character/Name/1┃재키\nItem/Name/100┃실험 무기\nItem/Name/200┃실험 재료\nArea/Name/Harbor┃항구';
+const localization = 'Character/Name/1┃재키\nItem/Name/100┃실험 무기\nItem/Name/200┃실험 재료\nArea/Name/Harbor┃항구\nTrait/Name/7000601┃실험 특성\nSkill/Group/Name/4000000┃실험 전술스킬';
 
 function mockFetch(tables, options = {}) {
   const calls = [];
@@ -33,6 +35,8 @@ describe('official API request scope', () => {
     expect(projected.items.map((item) => item.code)).toEqual([100, 200]);
     expect(projected.items[0].stats).toEqual({ attackPower: 12 });
     expect(projected.items[0].initialCount).toBe(1);
+    expect(projected.tacticalSkills[0]).toMatchObject({ code: 60, iconKey: 'VSkillIcon_4000000', name: '실험 전술스킬' });
+    expect(projected.traits[0]).toMatchObject({ code: 7000601, name: '실험 특성' });
     expect(projected.spawns).toEqual([{ areaCode: 10, itemCode: 200, group: 1 }]);
   });
   it('excludes an unnamed item and marks its ingredient as unresolved', () => {
@@ -48,7 +52,7 @@ describe('official API request scope', () => {
     const client = createOfficialApi({ fetchImpl, readKey: async () => 'private-key', intervalMs: 0 });
     const [first, second] = await Promise.all([client.load(), client.load()]);
     expect(first).toBe(second);
-    expect(calls).toHaveLength(11);
+    expect(calls).toHaveLength(13);
     expect(calls.slice(0, -1).every((call) => call.key === 'private-key')).toBe(true);
     expect(calls.at(-1).key).toBeUndefined();
   });

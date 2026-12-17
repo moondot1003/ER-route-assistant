@@ -4,9 +4,10 @@ import { localSnapshot } from './localSnapshot';
 import { buildMaterialAvailability } from './materialAvailability';
 import { regionMapPositions } from './regionMapPositions';
 import { startingWeaponNames } from './startingWeaponNames';
+import { createIconMetadata } from './iconMetadata';
 
 export interface OfficialProjection {
-  characters: { code: number; name: string; weapons: string[] }[];
+  characters: { code: number; name: string; weapons: string[]; resource?: string | null }[];
   items: { code: number; name: string; kind: string; grade: string; slot: string | null;
     weaponType: string | null; ingredients: number[]; hasUnresolvedIngredient: boolean;
     initialCount?: number | null; stats: Record<string, number> }[];
@@ -14,6 +15,8 @@ export interface OfficialProjection {
   spawns: { areaCode: number; itemCode: number; group: number }[];
   fetchedAt: string;
   unavailableItemNames?: number;
+  tacticalSkills?: { code: number; name: string | null; iconKey: string | null }[];
+  traits?: { code: number; name: string | null; group: string; type: string }[];
 }
 
 const itemId = (code: number) => `official:item:${code}`;
@@ -165,6 +168,14 @@ export function createOfficialCatalog(raw: OfficialProjection): GameData {
     })),
   };
   return {
+    icons: createIconMetadata({
+      characters: raw.characters.map((entry) => ({ id: characterId(entry.code), name: entry.name,
+        supportedWeaponTypes: [], resource: entry.resource })),
+      weaponTypes,
+      items: raw.items.map((entry) => ({ id: itemId(entry.code), name: entry.name })),
+      tacticalSkills: raw.tacticalSkills,
+      traits: raw.traits,
+    }),
     metadata: { source: 'official-api', snapshotRevision: null, patchVersion: null,
       excludedOfficialItems: raw.unavailableItemNames ?? 0,
       sources: { characters: 'official API Character, CharacterMastery and Korean l10n',

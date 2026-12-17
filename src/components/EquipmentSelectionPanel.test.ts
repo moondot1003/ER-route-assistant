@@ -30,6 +30,21 @@ describe('equipment selection panel', () => {
     expect(noWeapon).toContain('선택 안 함');
   });
 
+  it('shows full character and weapon names in choices and the current selection', () => {
+    const character = mockCatalog.characters[0];
+    const chosen = renderToStaticMarkup(createElement(CharacterSelector, {
+      characters: mockCatalog.characters, value: character.id, onChange: () => {},
+    }));
+    expect(chosen).toContain(`value="${character.id}" selected="">${character.name}</option>`);
+    expect(chosen).not.toContain('icon-glyph');
+    const weapon = renderToStaticMarkup(createElement(WeaponTypeSelector, {
+      supportedTypes: ['glove', 'bow'], value: 'glove', onChange: () => {},
+    }));
+    expect(weapon).toContain('value="glove" selected="">글러브</option>');
+    expect(weapon).toContain('>활</option>');
+    expect(weapon).not.toContain('icon-glyph');
+  });
+
   it('renders five labeled empty slots and only the active weapon type', () => {
     const html = renderToStaticMarkup(createElement(EquipmentSelectionPanel, {
       equipment: equipmentCatalog,
@@ -48,6 +63,7 @@ describe('equipment selection panel', () => {
     expect(html.match(/비어 있음/g)).toHaveLength(5);
     for (const label of ['무기', '옷', '머리', '팔/장식', '다리']) expect(html).toContain(label);
     expect(html).toContain(epicEquipmentOptions(equipmentCatalog, 'weapon', 'glove')[0].name);
+    expect(html).not.toContain('icon-glyph');
     expect(html).not.toContain(epicEquipmentOptions(equipmentCatalog, 'weapon', 'bow')[0].name);
   });
 
@@ -62,6 +78,7 @@ describe('equipment selection panel', () => {
     }));
     expect(html).toContain('1/5 선택');
     expect(html).toContain(chest.name);
+    expect(html).toContain(`<span>${chest.name}</span>`);
     expect(html).toContain('rarity-epic');
     expect(html).not.toContain('영웅');
     expect(html.match(/비어 있음/g)).toHaveLength(4);

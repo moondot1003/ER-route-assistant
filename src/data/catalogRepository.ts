@@ -22,3 +22,11 @@ export const officialApiProvider: GameDataProvider = {
     return createOfficialCatalog(await response.json() as OfficialProjection);
   },
 };
+
+export async function loadGameDataWithFallback(
+  official: GameDataProvider = officialApiProvider,
+  fallback: GameDataProvider = localSnapshotProvider,
+): Promise<{ data: GameData; usingFallback: boolean }> {
+  try { return { data: await official.loadGameData(), usingFallback: false }; }
+  catch { return { data: await fallback.loadGameData(), usingFallback: true }; }
+}

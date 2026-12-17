@@ -11,6 +11,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CraftableEquipmentPanel } from '../components/CraftableEquipmentPanel';
 import { EquipmentSelectionPanel } from '../components/EquipmentSelectionPanel';
+import { importOfficialWeaponRoute, type OfficialWeaponRoute } from './weaponRoutes';
 
 const fixture: OfficialProjection = {
   fetchedAt: '2026-01-01T00:00:00.000Z',
@@ -73,6 +74,11 @@ const characterFixture: OfficialProjection = {
     item(12, '데스애더퀸', 'ItemWeapon', 'Epic', 'Weapon', 'VFArm', [3, 4], { attackPower: 60 }),
     item(13, '블랙맘바킹', 'ItemWeapon', 'Epic', 'Weapon', 'VFArm', [3, 4], { attackPower: 50 }),
     item(14, '슈퍼사이드와인더', 'ItemWeapon', 'Epic', 'Weapon', 'VFArm', [3, 4], { attackPower: 68 }),
+    item(15, '실험 옷', 'ItemArmor', 'Epic', 'Chest', null, [1, 8]),
+    item(16, '실험 머리', 'ItemArmor', 'Epic', 'Head', null, [4, 6]),
+    item(17, '실험 팔', 'ItemArmor', 'Epic', 'Arm', null, [6, 8]),
+    item(18, '실험 다리', 'ItemArmor', 'Epic', 'Leg', null, [2, 4]),
+    item(19, '실험 기타', 'ItemWeapon', 'Epic', 'Weapon', 'Guitar', [10, 4]),
   ],
   areas: [
     { code: 10, name: '항구', apiName: 'Harbor', hasHyperloop: false },
@@ -196,5 +202,52 @@ describe('character-specific official equipment', () => {
     const mismatched: OfficialProjection = { ...extended, items: extended.items.map((entry) =>
       entry.code === 22 ? { ...entry, initialCount: 1 } : entry) };
     expect(createOfficialCatalog(mismatched).recipes.some((recipe) => recipe.resultItemId === 'official:item:22')).toBe(false);
+  });
+});
+
+const loadedRoute: OfficialWeaponRoute = {
+  id: 123, title: '나딘 실험 루트', characterCode: 6, weaponType: 8,
+  weaponCodes: [9, 15, 16, 17, 18], paths: [10, 20], remoteTransferItemCodes: [8],
+  tacticalSkillGroupCode: 4000000, traitCodes: [7000601],
+  lateGameItemCodes: { '0': [9, 15, 16, 17, 18] }, skillPath: 't,q,w,e',
+};
+
+describe('official route import', () => {
+  const data = createOfficialCatalog(characterFixture);
+
+  it('maps official IDs and recalculates after equipment or route edits', () => {
+    const imported = importOfficialWeaponRoute(loadedRoute, data);
+    expect(imported).toMatchObject({ id: 123, title: '나딘 실험 루트',
+      selection: { characterId: 'official:character:6', weaponTypeId: 'crossbow', equipment: {
+        weapon: 'official:item:9', chest: 'official:item:15', head: 'official:item:16',
+        arm: 'official:item:17', leg: 'official:item:18',
+      } }, orderedRegionIds: ['harbor', 'warehouse'],
+      remoteTransferItems: [{ itemId: 'official:item:8', name: '고무' }],
+    });
+    const before = calculateSelectedEquipmentMaterials(imported.selection.equipment, 'crossbow', data, imported.selection.characterId);
+    const changed = selectEpicEquipment(imported.selection.equipment, 'weapon', null, 'crossbow', data.equipment, imported.selection.characterId);
+    const after = calculateSelectedEquipmentMaterials(changed, 'crossbow', data, imported.selection.characterId);
+    expect(after.basicMaterials.reduce((sum, entry) => sum + entry.quantity, 0))
+      .toBeLessThan(before.basicMaterials.reduce((sum, entry) => sum + entry.quantity, 0));
+    const acquired = before.basicMaterials.map((entry) => acquisitionForBasicMaterialWithData(entry, data));
+    expect(recommendRoutes(acquired, data.regions, data.materialAvailability, 3).length).toBeGreaterThan(0);
+    expect(findCraftableEquipment(['warehouse'], 'crossbow', data.materialAvailability, data, imported.selection.characterId))
+      .not.toEqual(findCraftableEquipment(imported.orderedRegionIds, 'crossbow', data.materialAvailability, data, imported.selection.characterId));
+  });
+
+  it('keeps passive equipment rules and rejects unsupported routes without mutating a build', () => {
+    const priya = importOfficialWeaponRoute({ ...loadedRoute, characterCode: 51, weaponType: 22,
+      weaponCodes: [19, 15, 11, 17, 18], remoteTransferItemCodes: [] }, data);
+    expect(priya.selection.equipment.head).toBe('official:item:11');
+    expect(calculateSelectedEquipmentMaterials(priya.selection.equipment, 'guitar', data, priya.selection.characterId)
+      .basicMaterials.some((entry) => entry.itemId === 'official:item:11')).toBe(false);
+    const echion = importOfficialWeaponRoute({ ...loadedRoute, characterCode: 44, weaponType: 25,
+      weaponCodes: [12, 15, 16, 17, 18], remoteTransferItemCodes: [] }, data);
+    expect(echion.selection.equipment.weapon).toBe('official:item:12');
+    const before = structuredClone(echion.selection);
+    expect(() => importOfficialWeaponRoute({ ...loadedRoute, id: 999, paths: [999] }, data)).toThrow();
+    expect(() => importOfficialWeaponRoute({ ...loadedRoute, weaponCodes: [9, 15, 11, 17, 18] }, data)).toThrow();
+    expect(() => importOfficialWeaponRoute({ ...loadedRoute, remoteTransferItemCodes: [999] }, data)).toThrow();
+    expect(echion.selection).toEqual(before);
   });
 });

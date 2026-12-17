@@ -27,7 +27,7 @@ export function EquipmentDropdown({ label, value, selectedItem, direct, directLa
     return <button key={option.item.id} type="button" role="option" aria-selected={value === option.item.id}
       className={`dropdown-option rarity-${option.item.rarity}${option.muted ? ' dropdown-option--muted' : ''}`}
       onClick={() => choose(option.item.id)}>
-      {option.item.name}{option.detail && <span> [{option.detail}]</span>}
+      <span>{option.item.name}{option.detail && <span> [{option.detail}]</span>}</span>
     </button>;
   }
   return <div className="equipment-dropdown">
@@ -52,7 +52,8 @@ export function EquipmentDropdown({ label, value, selectedItem, direct, directLa
     }}>
       <summary aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={(event) => { if (disabled) event.preventDefault(); }}
         className={`dropdown-trigger${selectedItem ? ` rarity-${selectedItem.rarity}` : ''}${warning ? ' dropdown-trigger--unavailable' : ''}`}>
-        {selectedItem?.name ?? (disabled ? '무기 유형 선택 필요' : '선택 안 함')}
+        {selectedItem ? <span>{selectedItem.name}</span>
+          : (disabled ? '무기 유형 선택 필요' : '선택 안 함')}
       </summary>
       {!disabled && <div className="dropdown-menu" role="listbox" aria-label={`${label} 장비`}>
         {allowClear && <button type="button" role="option" aria-selected={value === null} className="dropdown-option" onClick={() => choose(null)}>선택 안 함</button>}

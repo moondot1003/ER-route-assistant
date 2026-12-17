@@ -25,7 +25,6 @@ export function RequiredMaterialsPanel({ tables, hasSelection, onAdjustDrone, er
               {tables.drone.map((material) => <MaterialIcon key={`${material.itemId}-drone`} material={material} status="drone"
                 requiredCalls={material.requiredCalls} plannedUnits={material.plannedUnits} onAdjustDrone={onAdjustDrone} />)}
             </ul>
-            <p className="material-notation">재료 아이콘 이미지 미제공 · 이름과 수량을 문자로 표시합니다.</p>
             <p className="material-notation">재료를 우클릭하면 드론 배송을 지정하거나 취소할 수 있습니다.</p>
           </>}
     </section>

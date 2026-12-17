@@ -23,7 +23,9 @@ describe('required materials panel', () => {
     expect(html).toContain('title="꽃 1개 · 직접 채집 · 루트 미선택');
     expect(html).toContain('×3');
     expect(html).toContain('×1');
-    expect(html).toContain('이름과 수량을 문자로 표시합니다.');
+    expect(html).toContain('>고무</span>');
+    expect(html).not.toContain('icon-glyph');
+    expect(html).not.toContain('이름과 수량을 문자로 표시합니다.');
     expect(html).toContain('재료를 우클릭하면 드론 배송을 지정하거나 취소할 수 있습니다.');
   });
 

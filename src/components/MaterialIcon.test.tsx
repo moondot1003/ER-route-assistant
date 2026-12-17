@@ -12,6 +12,7 @@ describe('material tile context menu', () => {
       });
       const html = renderToStaticMarkup(icon);
       expect(html).toContain(`>${name}</span>`);
+      expect(html).not.toContain('icon-glyph');
       expect(html).toContain('×1');
       expect(html).not.toContain('드론 지정 불가');
       icon.props.onContextMenu({ preventDefault: () => {} });

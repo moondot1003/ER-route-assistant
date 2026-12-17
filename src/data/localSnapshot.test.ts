@@ -5,11 +5,13 @@ import { findCraftableEquipment } from '../domain/craftableEquipment';
 import { recommendRoutes } from '../domain/routeRecommendations';
 import { acquisitionForBasicMaterialWithData, calculateSelectedEquipmentMaterials } from './craftingRequirements';
 import { buildMaterialAvailability } from './materialAvailability';
+import { createIconMetadata } from './iconMetadata';
 
 const makeData = (clothNeeded: number, clothInRegion: boolean): GameData => {
   const regions = [{ id: 'test-area', name: '테스트 지역', items: clothInRegion
     ? [{ itemId: 'test-cloth', itemName: '천', quantity: 1 }] : [] }];
   return {
+    icons: createIconMetadata({ characters: [], weaponTypes: [], items: [] }),
     metadata: {
       source: 'local-snapshot', snapshotRevision: null, patchVersion: null,
       sources: { characters: 'test', equipment: 'test', materials: 'test', recipes: 'test',

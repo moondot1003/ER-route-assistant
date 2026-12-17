@@ -10,12 +10,15 @@ import { materialRecipes } from './materialRecipes';
 import { regionLootSample, REGION_LOOT_SOURCE, commonItemId } from './regionLootSample';
 import { fieldGatheringRules } from './fieldGatheringRules';
 import { startingEquipmentReference } from './startingEquipmentReference';
+import { createIconMetadata } from './iconMetadata';
 
 const items = new Map([...commonItemReferences, ...materialCatalog, ...equipmentCatalog]
   .map((item) => [item.id, { id: item.id, name: item.name, rarity: item.rarity }] as const));
 
 /** Data at the midterm submission revision; no unverified official IDs or patch number. */
 export const localSnapshot: GameData = {
+  icons: createIconMetadata({ characters: mockCatalog.characters, weaponTypes,
+    items: [...items.values()] }),
   metadata: {
     source: 'local-snapshot', snapshotRevision: '444a5f9', patchVersion: null,
     sources: {

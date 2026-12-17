@@ -11,6 +11,23 @@ export interface Character {
   supportedWeaponTypes: WeaponTypeId[];
 }
 
+export interface IconMetadata {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  /** Verified source field, not a guessed public URL. */
+  assetKey: string | null;
+}
+
+export interface GameIcons {
+  characters: ReadonlyMap<string, IconMetadata>;
+  weaponTypes: ReadonlyMap<WeaponTypeId, IconMetadata>;
+  items: ReadonlyMap<string, IconMetadata>;
+  tacticalSkills: ReadonlyMap<number, IconMetadata>;
+  traits: ReadonlyMap<number, IconMetadata>;
+  skills: ReadonlyMap<string, IconMetadata>;
+}
+
 export interface Equipment {
   id: string;
   name: string;
@@ -110,6 +127,7 @@ export interface Catalog {
 }
 
 export interface GameData {
+  icons: GameIcons;
   metadata: {
     source: 'local-snapshot' | 'official-api';
     snapshotRevision: string | null;

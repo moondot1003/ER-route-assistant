@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
+import { normalizeWeaponRoutePage, findWeaponRouteById } from './weaponRoutes.mjs';
 
 const ORIGIN = 'https://open-api.bser.io';
-const TABLES = ['Character', 'CharacterMastery', 'ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable', 'Area', 'ItemSpawn'];
+const TABLES = ['Character', 'CharacterMastery', 'ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable', 'Area', 'ItemSpawn', 'Trait', 'TacticalSkillSetGroup'];
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class ApiError extends Error {
@@ -15,7 +16,8 @@ export function createOfficialApi({
 } = {}) {
   let nextRequest = 0;
   let inFlight = null;
-  async function request(url, authenticated = true, expectJson = true) {
+  let requestQueue = Promise.resolve();
+  async function performRequest(url, authenticated = true, expectJson = true, payloadKey = 'data') {
     const delay = Math.max(0, nextRequest - Date.now());
     if (delay) await pause(delay);
     nextRequest = Date.now() + intervalMs;
@@ -38,7 +40,12 @@ export function createOfficialApi({
     try { body = await response.json(); }
     catch { throw new ApiError('invalid-json'); }
     if (body?.code !== 200) throw new ApiError(body?.code === 429 ? 'rate-limited' : 'upstream-code-error');
-    return body.data;
+    return payloadKey === null ? body : body[payloadKey];
+  }
+  function request(...args) {
+    const pending = requestQueue.then(() => performRequest(...args));
+    requestQueue = pending.catch(() => {});
+    return pending;
   }
   async function load() {
     const tables = {};
@@ -54,10 +61,20 @@ export function createOfficialApi({
     const lines = await request(localizationUrl, false, false);
     return projectOfficialData(tables, lines);
   }
+  async function loadRoutePage(next = null) {
+    if (next !== null && (!Number.isSafeInteger(next) || next < 1)) throw new ApiError('invalid-route-cursor', 400);
+    const url = new URL(`${ORIGIN}/v1/weaponRoutes/recommend`);
+    if (next !== null) url.searchParams.set('next', String(next));
+    return normalizeWeaponRoutePage(await request(url, true, true, null));
+  }
   return {
     load() {
       if (!inFlight) inFlight = load().finally(() => { inFlight = null; });
       return inFlight;
+    },
+    loadRoutePage,
+    findRouteById(id) {
+      return findWeaponRouteById(loadRoutePage, id);
     },
   };
 }
@@ -75,8 +92,17 @@ export function projectOfficialData(tables, localizationText) {
   const mastery = new Map(tables.CharacterMastery.map((row) => [row.code, row]));
   const characters = tables.Character.map((row) => ({
     code: row.code, name: l10n.get(`Character/Name/${row.code}`),
+    resource: typeof row.resource === 'string' ? row.resource : null,
     weapons: [1, 2, 3, 4].map((index) => mastery.get(row.code)?.[`weapon${index}`]).filter((value) => value && value !== 'None'),
   }));
+  const tacticalSkills = tables.TacticalSkillSetGroup.filter((row) => allowedMode(row.modeType)).map((row) => {
+    const iconKey = typeof row.icon === 'string' ? row.icon : null;
+    const skillGroup = /^VSkillIcon_(\d+)$/.exec(iconKey ?? '')?.[1];
+    return { code: row.group, iconKey, name: skillGroup ? l10n.get(`Skill/Group/Name/${skillGroup}`) ?? null : null };
+  });
+  const traits = tables.Trait.map((row) => ({ code: row.code,
+    name: l10n.get(`Trait/Name/${row.code}`) ?? null,
+    group: row.traitGroup, type: row.traitType }));
   const itemRows = ['ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable']
     .flatMap((table) => tables[table].filter((row) => allowedMode(row.modeType)).map((row) => ({ ...row, table })));
   const namedItemCodes = new Set(itemRows.filter((row) => numeric(row.code) && l10n.has(`Item/Name/${row.code}`)).map((row) => row.code));
@@ -117,7 +143,7 @@ export function projectOfficialData(tables, localizationText) {
   const spawns = tables.ItemSpawn.filter((row) => areaCodes.has(row.areaCode) && validItems.has(row.itemCode))
     .map((row) => ({ areaCode: row.areaCode, itemCode: row.itemCode, group: row.areaSpawnGroup }));
   if (characters.length < 1 || items.length < 1 || areas.length < 1 || spawns.length < 1) throw new ApiError('incomplete-official-data');
-  return { characters, items, areas, spawns,
+  return { characters, items, areas, spawns, tacticalSkills, traits,
     unavailableItemNames: itemRows.length - namedItemCodes.size,
     fetchedAt: new Date().toISOString() };
 }

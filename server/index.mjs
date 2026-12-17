@@ -25,6 +25,32 @@ export function createAppServer({ officialApi = api, staticRoot = distRoot } = {
       }
       return;
     }
+    if (request.url?.startsWith('/api/routes/') && request.method === 'GET') {
+      try {
+        const url = new URL(request.url, 'http://localhost');
+        let data;
+        if (url.pathname === '/api/routes/recommend') {
+          const cursor = url.searchParams.get('next');
+          if ([...url.searchParams.keys()].some((key) => key !== 'next')) throw new ApiError('invalid-route-cursor', 400);
+          data = await officialApi.loadRoutePage(cursor === null ? null : Number(cursor));
+        } else {
+          const match = /^\/api\/routes\/(\d+)$/.exec(url.pathname);
+          if (!match || url.search) throw new ApiError('invalid-route-id', 400);
+          data = await officialApi.findRouteById(Number(match[1]));
+          if (!data.route) {
+            response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            response.end(JSON.stringify({ error: 'route-not-in-search-range', pagesSearched: data.pagesSearched }));
+            return;
+          }
+        }
+        response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        response.end(JSON.stringify(data));
+      } catch (error) {
+        response.writeHead(error instanceof ApiError ? error.status : 502, { 'Content-Type': 'application/json; charset=utf-8' });
+        response.end(JSON.stringify({ error: error instanceof ApiError ? error.kind : 'route-unavailable' }));
+      }
+      return;
+    }
     if (request.method !== 'GET' || !request.url || request.url.startsWith('/api/')) {
       response.writeHead(404); response.end(); return;
     }

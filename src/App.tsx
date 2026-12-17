@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { localSnapshotProvider, officialApiProvider } from './data/catalogRepository';
+import { loadGameDataWithFallback } from './data/catalogRepository';
 import { acquisitionForBasicMaterialWithData, calculateSelectedEquipmentMaterials } from './data/craftingRequirements';
 import { selectEpicEquipment } from './domain/equipmentSelection';
 import type { GameData } from './domain/models';
@@ -10,6 +10,7 @@ import { CraftableEquipmentPanel } from './components/CraftableEquipmentPanel';
 import { RequiredMaterialsPanel } from './components/RequiredMaterialsPanel';
 import { LumiaMapPanel } from './components/LumiaMapPanel';
 import { WeaponTypeSelector } from './components/WeaponTypeSelector';
+import { DataStatusNotice } from './components/DataStatusNotice';
 import { adjustDroneQuantityInMaterialPlan, deriveMaterialTables, designateCandidateDroneMaterial, reconcileMaterialPlan, setMaterialPlanRoute } from './domain/materialPlan';
 import { findCraftableEquipment } from './domain/craftableEquipment';
 import type { EquipmentSlot } from './domain/models';
@@ -30,38 +31,23 @@ export default function App() {
   const [droneQuantities, setDroneQuantities] = useState<Record<string, number>>({});
   const [includeDroneRoutes, setIncludeDroneRoutes] = useState(true);
   const [error, setError] = useState('');
-  const [apiState, setApiState] = useState<'loading' | 'official' | 'fallback'>('loading');
-  const [apiMessage, setApiMessage] = useState('');
-  const [retryToken, setRetryToken] = useState(0);
+  const [usingFallback, setUsingFallback] = useState(false);
 
   useEffect(() => {
     let active = true;
-    setApiState('loading');
     setCatalog(null);
-    officialApiProvider.loadGameData().then((loaded) => {
+    loadGameDataWithFallback().then(({ data, usingFallback }) => {
       if (!active) return;
-      setCatalog(loaded);
-      setApiState('official');
-      setApiMessage('');
+      setCatalog(data);
+      setUsingFallback(usingFallback);
       setSelection(emptySelectionState());
       setActiveRoute([]);
       setDroneQuantities({});
     }).catch((cause: unknown) => {
-      if (!active) return;
-      setApiMessage(cause instanceof Error ? cause.message : '공식 API를 불러오지 못했습니다.');
-      localSnapshotProvider.loadGameData().then((loaded) => {
-        if (!active) return;
-        setCatalog(loaded);
-        setApiState('fallback');
-        setSelection(emptySelectionState());
-        setActiveRoute([]);
-        setDroneQuantities({});
-      }).catch((fallbackCause: unknown) => {
-        if (active) setError(fallbackCause instanceof Error ? fallbackCause.message : '데이터를 불러오지 못했습니다.');
-      });
+      if (active) setError(cause instanceof Error ? cause.message : '데이터를 불러오지 못했습니다.');
     });
     return () => { active = false; };
-  }, [retryToken]);
+  }, []);
 
   const { materials, materialError } = useMemo(() => {
     if (!catalog) return { materials: [] as ReturnType<typeof acquisitionForBasicMaterialWithData>[], materialError: '' };
@@ -154,13 +140,7 @@ export default function App() {
         <p className="hero-subtitle">아글라이아 연구노트 · 이터널 리턴 루트 메이커</p>
       </header>
 
-      <div className="disclaimer" role="note">
-        <strong>데이터 출처</strong>
-        {apiState === 'official' && <span>공식 API 조회 결과입니다. 제작 결과 수량·시작 장비·채집 및 드론 규칙은 기존 확인 자료를 사용합니다. 지역 아이템은 획득 가능 여부만 반영합니다. 한국어 이름을 확인할 수 없어 제외된 아이템: {catalog.metadata.excludedOfficialItems ?? 0}개.</span>}
-        {apiState === 'fallback' && <span role="alert">공식 API 조회 실패 ({apiMessage}). 기존 로컬 스냅샷의 시연용 실험체와 수집 자료를 사용 중이며 최신 공식 데이터가 아닙니다.</span>}
-        {apiState === 'loading' && <span>공식 API를 다시 조회하는 중…</span>}
-        {apiState !== 'loading' && <button className="reset-button" type="button" onClick={() => setRetryToken((value) => value + 1)}>공식 데이터 다시 조회</button>}
-      </div>
+      <DataStatusNotice data={catalog} usingFallback={usingFallback} />
 
       <div className="workspace-grid">
         <div className="workspace-column">
@@ -185,10 +165,10 @@ export default function App() {
             characterId={selectedCharacterId}
             weaponTypeId={selectedWeaponTypeId}
             selection={selectedEpicEquipment}
-            onChange={(slot, itemId) => setSelection((current) => ({ ...current, equipment:
-              selectEpicEquipment(current.equipment, slot, itemId, current.weaponTypeId, catalog.equipment, current.characterId) }))}
-            onReset={() => setSelection((current) => ({ ...current, equipment:
-              resetChangeableEquipment(current.equipment, catalog, current.characterId) }))}
+            onChange={(slot, itemId) => { setSelection((current) => ({ ...current, equipment:
+              selectEpicEquipment(current.equipment, slot, itemId, current.weaponTypeId, catalog.equipment, current.characterId) })); }}
+            onReset={() => { setSelection((current) => ({ ...current, equipment:
+              resetChangeableEquipment(current.equipment, catalog, current.characterId) })); }}
           />
 
           <section className="panel placeholder-panel" aria-labelledby="build-ups-title">
@@ -203,16 +183,16 @@ export default function App() {
               characterId={selectedCharacterId}
               selection={selectedEpicEquipment} weaponTypeId={selectedWeaponTypeId} hasRoute={activeRoute.length > 0}
               droneQuantities={materialPlan.droneQuantities}
-              onChange={selectCraftable} onReset={() => setSelection((current) => ({ ...current, equipment:
-                resetChangeableEquipment(current.equipment, catalog, current.characterId) }))} />
+              onChange={selectCraftable} onReset={() => { setSelection((current) => ({ ...current, equipment:
+                resetChangeableEquipment(current.equipment, catalog, current.characterId) })); }} />
           </LumiaMapPanel>
 
           <RequiredMaterialsPanel
             tables={materialTables}
             hasSelection={hasSelection}
-            onAdjustDrone={(itemId, delta) => setDroneQuantities((current) => adjustDroneQuantityInMaterialPlan(
+            onAdjustDrone={(itemId, delta) => { setDroneQuantities((current) => adjustDroneQuantityInMaterialPlan(
               { routeRegionIds, droneQuantities: current }, itemId, delta, materials, availability,
-            ).droneQuantities)}
+            ).droneQuantities); }}
             error={materialError}
           />
 
