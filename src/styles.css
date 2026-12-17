@@ -49,8 +49,8 @@ button, select { font: inherit; }
 .section-heading-with-action, .section-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .reset-button { padding: 4px 8px; border: 1px solid #566c7c; border-radius: 5px; background: transparent; color: #b8c8d5; font-size: 11px; cursor: pointer; }
 .reset-button:hover, .reset-button:focus-visible { border-color: #a6ddd3; color: #f5f8fb; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-.field { display: flex; flex-direction: column; gap: 8px; }
+.form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .field-label { color: #cfdae5; font-size: 13px; font-weight: 700; }
 .field select {
   width: 100%;
@@ -64,6 +64,24 @@ button, select { font: inherit; }
 }
 .field select:focus-visible { border-color: #a6ddd3; box-shadow: 0 0 0 3px #a6ddd344; }
 .selection-summary { margin: 12px 0 0; color: #a6ddd3; font-size: 12px; }
+.trait-groups { display: grid; gap: 14px; margin-top: 15px; }
+.trait-groups > div { min-width: 0; }
+.trait-groups h3, .late-equipment-set h3 { margin: 0 0 9px; color: #a6ddd3; font-size: 13px; }
+.trait-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.trait-group--Havoc { color: #f08b8b !important; }
+.trait-group--Fortification { color: #79b7f7 !important; }
+.trait-group--Chaos { color: #c7a5f4 !important; }
+.trait-group--Support { color: #74d49b !important; }
+.late-equipment-actions { display: flex; gap: 5px; }
+.late-equipment-actions button { width: 27px; height: 27px; border: 1px solid #566c7c; border-radius: 5px; background: #202f3e; color: #f5f8fb; cursor: pointer; }
+.late-equipment-actions button:disabled { opacity: .38; cursor: default; }
+.late-equipment-actions button:not(:disabled):hover { border-color: #a6ddd3; }
+.late-equipment-sets { display: grid; gap: 12px; margin-top: 14px; }
+.late-equipment-set { min-width: 0; padding: 11px; border: 1px solid #394b5a; border-radius: 8px; background: #192633; }
+.late-equipment-fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.late-equipment-fields .field-label { font-size: 11px; }
+.late-equipment-fields .dropdown-trigger, .late-equipment-fields .dropdown-option { font-size: 12px; }
+.late-equipment-fields .dropdown-menu { min-width: max(100%, 170px); }
 
 .equipment-selection-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
 .selection-count { color: #a6ddd3; font-size: 13px; }
@@ -111,7 +129,6 @@ button, select { font: inherit; }
 .map-marker { position: absolute; transform: translate(-50%, -50%); z-index: 1; padding: 3px 5px; border: 1px solid #b3c9d2; border-radius: 5px; background: #142633e8; color: #f4f9fb; white-space: nowrap; font-size: 10px; font-weight: 700; cursor: pointer; }
 .map-marker--selected { z-index: 2; border-color: #a6ddd3; background: #14545a; color: #fff; }
 .map-marker:hover, .map-marker:focus-visible { z-index: 3; outline: 2px solid #fff; }
-.placeholder-panel { min-height: 110px; }
 .material-icons { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 16px 0 0; padding: 0; }
 .material-icon { position: relative; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 4px; width: max-content; min-width: 46px; min-height: 44px; padding: 6px 9px; border: 1px solid #637583; border-radius: 7px; background: #213140; color: #e8edf4; font-size: 12px; white-space: nowrap; cursor: context-menu; }
 .material-icon--missing { border: 2px solid #e46e67; }
@@ -135,10 +152,15 @@ button, select { font: inherit; }
 footer { margin-top: 25px; color: #8696a8; font-size: 12px; text-align: center; }
 .error { padding: 20px; color: #ffb8a9; border: 1px solid #a45549; border-radius: 8px; }
 
+@media (max-width: 1200px) {
+  .form-grid, .trait-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .late-equipment-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 @media (max-width: 720px) {
   .app-shell { padding: 16px 14px 30px; }
   .workspace-grid { grid-template-columns: 1fr; }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid, .trait-fields, .late-equipment-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1080px) {
@@ -147,6 +169,7 @@ footer { margin-top: 25px; color: #8696a8; font-size: 12px; text-align: center; 
 }
 
 @media (max-width: 500px) {
+  .form-grid, .trait-fields, .late-equipment-fields { grid-template-columns: 1fr; }
   .equipment-selection-card { grid-template-columns: minmax(0, 1fr) minmax(85px, .45fr); }
   .route-row { grid-template-columns: 20px minmax(0, 1fr); }
   .route-meta { grid-column: 2; }

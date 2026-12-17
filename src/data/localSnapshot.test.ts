@@ -12,6 +12,7 @@ const makeData = (clothNeeded: number, clothInRegion: boolean): GameData => {
     ? [{ itemId: 'test-cloth', itemName: '천', quantity: 1 }] : [] }];
   return {
     icons: createIconMetadata({ characters: [], weaponTypes: [], items: [] }),
+    tacticalSkills: [], traits: [],
     metadata: {
       source: 'local-snapshot', snapshotRevision: null, patchVersion: null,
       sources: { characters: 'test', equipment: 'test', materials: 'test', recipes: 'test',

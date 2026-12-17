@@ -12,7 +12,6 @@ export function RequiredMaterialsPanel({ tables, hasSelection, onAdjustDrone, er
   return (
     <section className="panel required-materials" aria-labelledby="required-materials-title">
       <div className="section-heading">
-        <span className="eyebrow">03 / MATERIALS</span>
         <h2 id="required-materials-title">필요 제작 재료</h2>
       </div>
       {error ? <p role="alert" className="materials-error">제작 재료를 계산할 수 없습니다: {error}</p>

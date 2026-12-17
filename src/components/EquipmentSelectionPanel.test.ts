@@ -54,7 +54,7 @@ describe('equipment selection panel', () => {
       onReset: () => {},
     }));
     expect(html.match(/class="equipment-dropdown"/g)).toHaveLength(5);
-    expect(html).toContain('02 / EQUIPMENTS');
+    expect(html).not.toContain('02 / EQUIPMENTS');
     expect(html).toContain('최종 목표 장비');
     expect(html).toContain('0/5 선택');
     expect(html).toContain('초기화');

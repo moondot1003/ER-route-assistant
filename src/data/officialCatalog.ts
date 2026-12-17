@@ -1,4 +1,4 @@
-import type { EquipmentSlot, GameData, Rarity } from '../domain/models';
+import type { EquipmentSlot, GameData, Rarity, Trait, TraitGroup } from '../domain/models';
 import { weaponTypes, type WeaponTypeId } from '../domain/weaponTypes';
 import { localSnapshot } from './localSnapshot';
 import { buildMaterialAvailability } from './materialAvailability';
@@ -168,6 +168,14 @@ export function createOfficialCatalog(raw: OfficialProjection): GameData {
     })),
   };
   return {
+    tacticalSkills: (raw.tacticalSkills ?? []).filter((entry) => !!entry.name)
+      .map((entry) => ({ id: entry.code, name: entry.name! }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko')),
+    traits: (raw.traits ?? []).filter((entry) => !!entry.name &&
+      ['Core', 'Sub1', 'Sub2'].includes(entry.type) &&
+      ['Havoc', 'Fortification', 'Chaos', 'Support'].includes(entry.group))
+      .map((entry) => ({ id: entry.code, name: entry.name!, group: entry.group as TraitGroup, type: entry.type as Trait['type'] }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko')),
     icons: createIconMetadata({
       characters: raw.characters.map((entry) => ({ id: characterId(entry.code), name: entry.name,
         supportedWeaponTypes: [], resource: entry.resource })),

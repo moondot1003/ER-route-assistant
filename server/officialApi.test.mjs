@@ -7,8 +7,11 @@ function rows() {
     ItemWeapon: [{ code: 100, modeType: 0, itemGrade: 'Epic', weaponType: 'OneHandSword', makeMaterial1: 200, makeMaterial2: 0, initialCount: 1, attackPower: 12 }],
     ItemArmor: [{ code: 400, modeType: '4,7', itemGrade: 'Epic' }], ItemMisc: [{ code: 200, modeType: 0, itemGrade: 'Common' }],
     ItemSpecial: [{ code: 300, modeType: '4,7', itemGrade: 'Epic' }], ItemConsumable: [{ code: 500, modeType: '4,7' }],
-    Trait: [{ code: 7000601, traitGroup: 'Havoc', traitType: 'Core' }],
-    TacticalSkillSetGroup: [{ group: 60, modeType: 0, icon: 'VSkillIcon_4000000' }],
+    Trait: [{ code: 7000601, traitGroup: 'Havoc', traitType: 'Core', active: true },
+      { code: 7000602, traitGroup: 'Cobalt', traitType: 'Cobalt', active: true },
+      { code: 7000603, traitGroup: 'Havoc', traitType: 'Sub1', active: false }],
+    TacticalSkillSetGroup: [{ group: 60, modeType: 0, icon: 'VSkillIcon_4000000', active: true },
+      { group: 61, modeType: 0, icon: 'VSkillIcon_4000001', active: false }],
     Area: [{ code: 10, name: 'Harbor', areaType: 'Lumia', modeType: '1,2,3' }],
     ItemSpawn: [{ areaCode: 10, itemCode: 200, areaSpawnGroup: 1, dropCount: 8 }],
   };
@@ -37,6 +40,8 @@ describe('official API request scope', () => {
     expect(projected.items[0].initialCount).toBe(1);
     expect(projected.tacticalSkills[0]).toMatchObject({ code: 60, iconKey: 'VSkillIcon_4000000', name: '실험 전술스킬' });
     expect(projected.traits[0]).toMatchObject({ code: 7000601, name: '실험 특성' });
+    expect(projected.tacticalSkills).toHaveLength(1);
+    expect(projected.traits).toHaveLength(1);
     expect(projected.spawns).toEqual([{ areaCode: 10, itemCode: 200, group: 1 }]);
   });
   it('excludes an unnamed item and marks its ingredient as unresolved', () => {

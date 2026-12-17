@@ -10,7 +10,8 @@ const emptyTables = (): MaterialTables => ({ included: [], missing: [], drone: [
 describe('required materials panel', () => {
   it('keeps the empty prompt and shows compact quantities and tooltip details', () => {
     const empty = renderToStaticMarkup(createElement(RequiredMaterialsPanel, { tables: emptyTables(), hasSelection: false, onAdjustDrone: () => {} }));
-    expect(empty).toContain('03 / MATERIALS');
+    expect(empty).toContain('필요 제작 재료');
+    expect(empty).not.toContain('03 / MATERIALS');
     expect(empty).toContain('장비를 선택하면');
     const tables = emptyTables();
     tables.unassigned = [

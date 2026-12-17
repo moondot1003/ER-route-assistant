@@ -10,6 +10,9 @@ import { CraftableEquipmentPanel } from './components/CraftableEquipmentPanel';
 import { RequiredMaterialsPanel } from './components/RequiredMaterialsPanel';
 import { LumiaMapPanel } from './components/LumiaMapPanel';
 import { WeaponTypeSelector } from './components/WeaponTypeSelector';
+import { TacticalSkillSelector } from './components/TacticalSkillSelector';
+import { TraitSelectionPanel } from './components/TraitSelectionPanel';
+import { LateEquipmentPanel } from './components/LateEquipmentPanel';
 import { DataStatusNotice } from './components/DataStatusNotice';
 import { adjustDroneQuantityInMaterialPlan, deriveMaterialTables, designateCandidateDroneMaterial, reconcileMaterialPlan, setMaterialPlanRoute } from './domain/materialPlan';
 import { findCraftableEquipment } from './domain/craftableEquipment';
@@ -20,6 +23,8 @@ import { regionMapPositions } from './data/regionMapPositions';
 import { toggleRouteRegion } from './domain/activeRoute';
 import { changeCharacterSelection, changeWeaponSelection, emptySelectionState, resetSurvivorSelection } from './domain/selectionState';
 import { applyCharacterEquipmentRules, resetChangeableEquipment } from './domain/specialEquipment';
+import { addLateEquipmentSet, reconcileLateEquipment, removeLateEquipmentSet, selectLateEquipment,
+  selectTacticalSkill, selectTrait, selectTraitGroup } from './domain/buildSelections';
 
 const emptyAvailability = new Map<string, ReadonlySet<string>>();
 
@@ -69,6 +74,15 @@ export default function App() {
       setDroneQuantities(materialPlan.droneQuantities);
     }
   }, [droneQuantities, materialPlan]);
+  useEffect(() => {
+    if (!catalog) return;
+    const cleaned = reconcileLateEquipment(selection.lateEquipment, catalog.equipment, selectedWeaponTypeId, selectedCharacterId);
+    if (JSON.stringify(cleaned) !== JSON.stringify(selection.lateEquipment)) {
+      setSelection((current) => ({ ...current, lateEquipment: reconcileLateEquipment(
+        current.lateEquipment, catalog.equipment, current.weaponTypeId, current.characterId,
+      ) }));
+    }
+  }, [catalog, selection.lateEquipment, selectedWeaponTypeId, selectedCharacterId]);
 
   const craftable = useMemo(() => findCraftableEquipment(
     activeRoute, selectedWeaponTypeId, availability, catalog ?? undefined, selectedCharacterId,
@@ -97,7 +111,8 @@ export default function App() {
     if (characterId && !catalog?.characters.some((entry) => entry.id === characterId)) return;
     setSelection((current) => {
       const changed = changeCharacterSelection(current, characterId);
-      return catalog ? { ...changed, equipment: applyCharacterEquipmentRules(changed.equipment, catalog, characterId) } : changed;
+      return catalog ? { ...changed, equipment: applyCharacterEquipmentRules(changed.equipment, catalog, characterId),
+        lateEquipment: reconcileLateEquipment(changed.lateEquipment, catalog.equipment, changed.weaponTypeId, characterId) } : changed;
     });
   }
 
@@ -106,7 +121,8 @@ export default function App() {
       !character?.supportedWeaponTypes.includes(weaponTypeId))) return;
     setSelection((current) => {
       const changed = changeWeaponSelection(current, weaponTypeId);
-      return catalog ? { ...changed, equipment: applyCharacterEquipmentRules(changed.equipment, catalog, changed.characterId) } : changed;
+      return catalog ? { ...changed, equipment: applyCharacterEquipmentRules(changed.equipment, catalog, changed.characterId),
+        lateEquipment: reconcileLateEquipment(changed.lateEquipment, catalog.equipment, weaponTypeId, changed.characterId) } : changed;
     });
   }
 
@@ -146,12 +162,14 @@ export default function App() {
         <div className="workspace-column">
           <section className="panel selection-panel" aria-labelledby="selection-title">
             <div className="section-heading section-heading-with-action">
-              <div><span className="eyebrow">01 / SURVIVORS</span><h2 id="selection-title">실험체 및 무기 유형 선택</h2></div>
+              <h2 id="selection-title">실험체·무기·전술 스킬</h2>
               <button className="reset-button" type="button" onClick={() => setSelection(resetSurvivorSelection())}>초기화</button>
             </div>
             <div className="form-grid">
               <CharacterSelector characters={catalog.characters} value={selectedCharacterId} onChange={selectCharacter} />
               <WeaponTypeSelector supportedTypes={character?.supportedWeaponTypes ?? []} value={selectedWeaponTypeId} onChange={selectWeaponType} />
+              <TacticalSkillSelector skills={catalog.tacticalSkills} value={selection.tacticalSkillId}
+                onChange={(id) => setSelection((current) => selectTacticalSkill(current, id, catalog.tacticalSkills))} />
             </div>
             <p className="selection-summary">{character ? `${character.name} · ${selectedType?.ko ?? '무기 유형 선택 안 함'}` : '실험체 선택 안 함'}</p>
             {catalog.metadata.source === 'official-api' && selectedWeaponTypeId &&
@@ -159,6 +177,10 @@ export default function App() {
               !catalog.equipment.some((item) => item.weaponTypeId === selectedWeaponTypeId && item.usage?.ownerCharacterId === selectedCharacterId && item.usage.providedByPassive) &&
               <p className="route-shortfall-note">이 무기 유형의 시작 장비가 확인되지 않아 제작 재료와 루트를 계산할 수 없습니다.</p>}
           </section>
+
+          <TraitSelectionPanel traits={catalog.traits} value={selection.traits}
+            onGroupChange={(side, group) => setSelection((current) => selectTraitGroup(current, side, group, catalog.traits))}
+            onChange={(slot, id) => setSelection((current) => selectTrait(current, slot, id, catalog.traits))} />
 
           <EquipmentSelectionPanel
             equipment={catalog.equipment}
@@ -171,9 +193,13 @@ export default function App() {
               resetChangeableEquipment(current.equipment, catalog, current.characterId) })); }}
           />
 
-          <section className="panel placeholder-panel" aria-labelledby="build-ups-title">
-            <div className="section-heading"><span className="eyebrow">05 / BUILD-UPS</span><h2 id="build-ups-title">전설 장비 교체 계획</h2></div>
-          </section>
+          <LateEquipmentPanel equipment={catalog.equipment} sets={selection.lateEquipment}
+            characterId={selectedCharacterId} weaponTypeId={selectedWeaponTypeId}
+            onAdd={() => setSelection((current) => ({ ...current, lateEquipment: addLateEquipmentSet(current.lateEquipment) }))}
+            onRemove={() => setSelection((current) => ({ ...current, lateEquipment: removeLateEquipmentSet(current.lateEquipment) }))}
+            onChange={(index, slot, itemId) => setSelection((current) => ({ ...current,
+              lateEquipment: selectLateEquipment(current.lateEquipment, index, slot, itemId,
+                catalog.equipment, current.weaponTypeId, current.characterId) }))} />
         </div>
 
         <div className="workspace-column">

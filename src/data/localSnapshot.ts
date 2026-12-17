@@ -17,6 +17,8 @@ const items = new Map([...commonItemReferences, ...materialCatalog, ...equipment
 
 /** Data at the midterm submission revision; no unverified official IDs or patch number. */
 export const localSnapshot: GameData = {
+  tacticalSkills: [],
+  traits: [],
   icons: createIconMetadata({ characters: mockCatalog.characters, weaponTypes,
     items: [...items.values()] }),
   metadata: {

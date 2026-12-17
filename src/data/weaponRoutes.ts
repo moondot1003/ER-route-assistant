@@ -1,5 +1,6 @@
 import type { GameData, EquipmentSlot } from '../domain/models';
 import type { SelectionState } from '../domain/selectionState';
+import { emptySelectionState } from '../domain/selectionState';
 import type { WeaponTypeId } from '../domain/weaponTypes';
 import { applyCharacterEquipmentRules } from '../domain/specialEquipment';
 import { calculateSelectedEquipmentMaterials } from './craftingRequirements';
@@ -62,7 +63,7 @@ export function importOfficialWeaponRoute(route: OfficialWeaponRoute, data: Game
     }
     return [slot, itemId];
   })) as SelectionState['equipment'];
-  const selection: SelectionState = { characterId, weaponTypeId,
+  const selection: SelectionState = { ...emptySelectionState(), characterId, weaponTypeId,
     equipment: applyCharacterEquipmentRules(equipment, data, characterId) };
   if (slots.some((slot) => selection.equipment[slot] !== equipment[slot])) {
     throw new Error('실험체 전용 장비 규칙과 맞지 않는 루트입니다.');

@@ -12,11 +12,13 @@ interface Props {
   disabled?: boolean;
   unavailable?: boolean;
   warning?: string;
+  emptyMessage?: string;
+  groupByRarity?: boolean;
   allowClear?: boolean;
   onChange: (itemId: string | null) => void;
 }
 
-export function EquipmentDropdown({ label, value, selectedItem, direct, directLabel = '현재 경로에서 제작 가능', oneDrone = [], disabled, unavailable, warning, allowClear = true, onChange }: Props) {
+export function EquipmentDropdown({ label, value, selectedItem, direct, directLabel = '현재 경로에서 제작 가능', oneDrone = [], disabled, unavailable, warning, emptyMessage = '제작 가능 후보 없음', groupByRarity = false, allowClear = true, onChange }: Props) {
   const details = useRef<HTMLDetailsElement>(null);
   const all = [...direct, ...oneDrone];
   function choose(itemId: string | null) {
@@ -58,11 +60,19 @@ export function EquipmentDropdown({ label, value, selectedItem, direct, directLa
       {!disabled && <div className="dropdown-menu" role="listbox" aria-label={`${label} 장비`}>
         {allowClear && <button type="button" role="option" aria-selected={value === null} className="dropdown-option" onClick={() => choose(null)}>선택 안 함</button>}
         {unavailable && selectedItem && <><span className="dropdown-group-label">현재 경로에서 제작 불가</span>{renderOption({ item: selectedItem })}</>}
-        {direct.length > 0 && directLabel && <span className="dropdown-group-label">{directLabel}</span>}
-        {direct.map(renderOption)}
+        {groupByRarity ? (['legendary', 'mythic'] as const).map((rarity) => {
+          const options = direct.filter(({ item }) => item.rarity === rarity);
+          return options.length > 0 && <div key={rarity} role="group" aria-label={rarity === 'legendary' ? '전설 장비' : '초월 장비'}>
+            <span className="dropdown-group-label">{rarity === 'legendary' ? '전설 장비' : '초월 장비'}</span>
+            {options.map(renderOption)}
+          </div>;
+        }) : <>
+          {direct.length > 0 && directLabel && <span className="dropdown-group-label">{directLabel}</span>}
+          {direct.map(renderOption)}
+        </>}
         {oneDrone.length > 0 && <span className="dropdown-group-label">드론 배송 1회</span>}
         {oneDrone.map(renderOption)}
-        {all.length === 0 && !unavailable && <span className="dropdown-empty">제작 가능 후보 없음</span>}
+        {all.length === 0 && !unavailable && <span className="dropdown-empty">{emptyMessage}</span>}
       </div>}
     </details>
     {warning && <span className="dropdown-warning">{warning}</span>}

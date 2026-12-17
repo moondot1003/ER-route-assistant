@@ -20,7 +20,6 @@ export function EquipmentSelectionPanel({ equipment, characterId, weaponTypeId, 
     <section className="panel equipment-selection" aria-labelledby="equipment-selection-title">
       <div className="section-heading equipment-selection-heading">
         <div>
-          <span className="eyebrow">02 / EQUIPMENTS</span>
           <h2 id="equipment-selection-title">최종 목표 장비</h2>
         </div>
         <div className="section-actions"><span className="selection-count">{selectedCount}/5 선택</span>

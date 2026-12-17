@@ -21,7 +21,8 @@ describe('route panel', () => {
         droneMaterialId: 'sample-common:고철', droneMaterialName: '고철', earlyMaterialUnits: [3, 1],
       }],
     }));
-    expect(html).toContain('04 / ROUTE');
+    expect(html).toContain('추천 루트');
+    expect(html).not.toContain('04 / ROUTE');
     expect(html).toContain('연못 → 병원');
     expect(html).toContain('2지역 · 드론 1회 · 고철');
     expect(html).toContain('>1</span>');

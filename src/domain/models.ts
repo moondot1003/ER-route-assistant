@@ -3,13 +3,18 @@ import type { WeaponTypeId } from './weaponTypes';
 export type DataSource = 'mock' | 'official-api';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 export type EquipmentSlot = 'weapon' | 'chest' | 'head' | 'arm' | 'leg';
-export type EpicEquipmentSelection = Record<EquipmentSlot, string | null>;
+export type EquipmentSelection = Record<EquipmentSlot, string | null>;
+export type EpicEquipmentSelection = EquipmentSelection;
 
 export interface Character {
   id: string;
   name: string;
   supportedWeaponTypes: WeaponTypeId[];
 }
+
+export interface TacticalSkill { id: number; name: string }
+export type TraitGroup = 'Havoc' | 'Fortification' | 'Chaos' | 'Support';
+export interface Trait { id: number; name: string; group: TraitGroup; type: 'Core' | 'Sub1' | 'Sub2' }
 
 export interface IconMetadata {
   id: string;
@@ -128,6 +133,8 @@ export interface Catalog {
 
 export interface GameData {
   icons: GameIcons;
+  tacticalSkills: readonly TacticalSkill[];
+  traits: readonly Trait[];
   metadata: {
     source: 'local-snapshot' | 'official-api';
     snapshotRevision: string | null;

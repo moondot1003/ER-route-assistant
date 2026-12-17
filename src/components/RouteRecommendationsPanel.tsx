@@ -16,7 +16,7 @@ export function RouteRecommendationsPanel({ recommendations, regions, hasSelecti
   includeDroneRoutes, onIncludeDroneRoutesChange, onSelectRoute, error }: Props) {
   const names = new Map(regions.map((region) => [region.id, region.name]));
   return <section className="panel route-panel" aria-labelledby="route-title">
-    <div className="section-heading"><span className="eyebrow">04 / ROUTE</span><h2 id="route-title">추천 루트</h2></div>
+    <div className="section-heading"><h2 id="route-title">추천 루트</h2></div>
     <label className="route-filter"><input type="checkbox" checked={includeDroneRoutes}
       onChange={(event) => onIncludeDroneRoutesChange(event.target.checked)} /> 드론 호출 포함</label>
     {error ? <p role="alert" className="materials-error">루트를 계산할 수 없습니다: {error}</p>

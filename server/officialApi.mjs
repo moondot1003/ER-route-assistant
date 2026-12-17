@@ -95,12 +95,14 @@ export function projectOfficialData(tables, localizationText) {
     resource: typeof row.resource === 'string' ? row.resource : null,
     weapons: [1, 2, 3, 4].map((index) => mastery.get(row.code)?.[`weapon${index}`]).filter((value) => value && value !== 'None'),
   }));
-  const tacticalSkills = tables.TacticalSkillSetGroup.filter((row) => allowedMode(row.modeType)).map((row) => {
+  const tacticalSkills = tables.TacticalSkillSetGroup.filter((row) => allowedMode(row.modeType) && row.active === true).map((row) => {
     const iconKey = typeof row.icon === 'string' ? row.icon : null;
     const skillGroup = /^VSkillIcon_(\d+)$/.exec(iconKey ?? '')?.[1];
     return { code: row.group, iconKey, name: skillGroup ? l10n.get(`Skill/Group/Name/${skillGroup}`) ?? null : null };
   });
-  const traits = tables.Trait.map((row) => ({ code: row.code,
+  const traits = tables.Trait.filter((row) => row.active === true &&
+    row.traitGroup !== 'Cobalt' && row.traitGroup !== 'None' &&
+    ['Core', 'Sub1', 'Sub2'].includes(row.traitType)).map((row) => ({ code: row.code,
     name: l10n.get(`Trait/Name/${row.code}`) ?? null,
     group: row.traitGroup, type: row.traitType }));
   const itemRows = ['ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable']

@@ -25,6 +25,9 @@ const fixture: OfficialProjection = {
   ],
   areas: [{ code: 10, name: '항구', apiName: 'Harbor', hasHyperloop: false }],
   spawns: [{ areaCode: 10, itemCode: 3, group: 1001 }],
+  tacticalSkills: [{ code: 30, name: '실험 전술', iconKey: 'VSkillIcon_4000000' }],
+  traits: [{ code: 7000601, name: '실험 핵심', group: 'Havoc', type: 'Core' },
+    { code: 7000602, name: null, group: 'Havoc', type: 'Sub1' }],
 };
 
 describe('official projection adapter', () => {
@@ -33,6 +36,8 @@ describe('official projection adapter', () => {
     expect(data.metadata.officialIds.items.get('official:item:4')).toBe('4');
     expect(data.characters[0].supportedWeaponTypes).toEqual(['dagger', 'throw']);
     expect(data.equipment.find((item) => item.id === 'official:item:4')?.numericStats).toEqual({ defense: 17 });
+    expect(data.tacticalSkills).toEqual([{ id: 30, name: '실험 전술' }]);
+    expect(data.traits).toEqual([{ id: 7000601, name: '실험 핵심', group: 'Havoc', type: 'Core' }]);
     const calculation = calculateBasicMaterials([{ itemId: 'official:item:4', quantity: 1 }], data.items, data.recipes,
       [{ itemId: 'official:item:1', quantity: 1 }]);
     expect(calculation.basicMaterials).toEqual([{ itemId: 'official:item:3', name: '덧댄 가죽', quantity: 1 }]);
