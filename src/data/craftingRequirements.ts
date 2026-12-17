@@ -4,11 +4,14 @@ import type { EpicEquipmentSelection, GameData } from '../domain/models';
 import type { WeaponTypeId } from '../domain/weaponTypes';
 import { localSnapshot } from './localSnapshot';
 
-export function startingInventoryForWeapon(weaponTypeId: WeaponTypeId | null, data: GameData = localSnapshot): ItemQuantity[] {
+export function startingInventoryForWeapon(weaponTypeId: WeaponTypeId | null, data: GameData = localSnapshot,
+  characterId?: string): ItemQuantity[] {
   const startingEquipmentReference = data.startingInventory;
   const weaponId = weaponTypeId === null ? null
     : startingEquipmentReference.commonWeaponByType[weaponTypeId as keyof typeof startingEquipmentReference.commonWeaponByType];
-  if (weaponTypeId !== null && !weaponId) throw new Error(`시작 장비 대응표에 없는 무기 유형: ${weaponTypeId}`);
+  const passiveWeapon = characterId && data.equipment.some((item) => item.slot === 'weapon' &&
+    item.weaponTypeId === weaponTypeId && item.usage?.ownerCharacterId === characterId && item.usage.providedByPassive);
+  if (weaponTypeId !== null && !weaponId && !passiveWeapon) throw new Error(`시작 장비 대응표에 없는 무기 유형: ${weaponTypeId}`);
   return [...(weaponId ? [weaponId] : []), startingEquipmentReference.shirtItemId, startingEquipmentReference.sneakersItemId]
     .map((itemId) => ({ itemId, quantity: 1 }));
 }
@@ -18,6 +21,7 @@ export function calculateSelectedEquipmentMaterials(
   selection: EpicEquipmentSelection,
   weaponTypeId: WeaponTypeId | null,
   data: GameData = localSnapshot,
+  characterId?: string,
 ): CraftingCalculation {
   const targets = equipmentSlots.flatMap((slot) => {
     const itemId = selection[slot];
@@ -27,9 +31,13 @@ export function calculateSelectedEquipmentMaterials(
       (slot === 'weapon' && equipment.weaponTypeId !== weaponTypeId)) {
       throw new Error(`선택한 장비가 현재 부위·무기 유형과 맞지 않습니다: ${itemId}`);
     }
+    if (equipment.usage) {
+      if (equipment.usage.ownerCharacterId !== characterId) throw new Error(`전용 장비를 사용할 수 없는 실험체입니다: ${itemId}`);
+      if (!equipment.usage.countsForCrafting) return [];
+    }
     return [{ itemId, quantity: 1 }];
   });
-  return calculateBasicMaterials(targets, data.items, data.recipes, startingInventoryForWeapon(weaponTypeId, data));
+  return calculateBasicMaterials(targets, data.items, data.recipes, startingInventoryForWeapon(weaponTypeId, data, characterId));
 }
 
 export type AcquisitionMethod = 'container' | 'field' | 'unknown';

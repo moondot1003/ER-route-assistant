@@ -1,0 +1,46 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ApiError, createOfficialApi } from './officialApi.mjs';
+
+const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const distRoot = resolve(projectRoot, 'dist');
+const api = createOfficialApi();
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+
+export function createAppServer({ officialApi = api, staticRoot = distRoot } = {}) {
+  return createServer(async (request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    if (request.url === '/api/game-data' && request.method === 'GET') {
+      try {
+        const data = await officialApi.load();
+        response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        response.end(JSON.stringify(data));
+      } catch (error) {
+        const status = error instanceof ApiError ? error.status : 502;
+        response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+        response.end(JSON.stringify({ error: error instanceof ApiError ? error.kind : 'data-unavailable' }));
+      }
+      return;
+    }
+    if (request.method !== 'GET' || !request.url || request.url.startsWith('/api/')) {
+      response.writeHead(404); response.end(); return;
+    }
+    const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+    const candidate = resolve(staticRoot, `.${pathname}`);
+    if (candidate !== staticRoot && !candidate.startsWith(staticRoot + sep)) { response.writeHead(404); response.end(); return; }
+    try {
+      const file = await readFile(candidate === staticRoot ? resolve(staticRoot, 'index.html') : candidate);
+      response.writeHead(200, { 'Content-Type': candidate === staticRoot ? 'text/html' : mime[extname(candidate)] ?? 'application/octet-stream' });
+      response.end(file);
+    } catch { response.writeHead(404); response.end(); }
+  });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  createAppServer().listen(Number(process.env.ER_SERVER_PORT ?? 8787), '127.0.0.1', () => {
+    console.log('ER API backend listening on 127.0.0.1');
+  });
+}

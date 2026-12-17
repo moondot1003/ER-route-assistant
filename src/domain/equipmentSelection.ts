@@ -1,5 +1,6 @@
 import type { EpicEquipmentSelection, Equipment, EquipmentSlot } from './models';
 import type { WeaponTypeId } from './weaponTypes';
+import { equipmentForCharacter } from './specialEquipment';
 
 export const equipmentSlots: EquipmentSlot[] = ['weapon', 'chest', 'head', 'arm', 'leg'];
 
@@ -15,8 +16,9 @@ export function epicEquipmentOptions(
   equipment: readonly Equipment[],
   slot: EquipmentSlot,
   weaponTypeId: WeaponTypeId | null,
+  characterId?: string,
 ): Equipment[] {
-  return equipment
+  return (characterId ? equipmentForCharacter(equipment, characterId, slot) : equipment.filter((item) => !item.usage?.ownerCharacterId))
     .filter((item) => item.rarity === 'epic' && item.slot === slot)
     .filter((item) => slot !== 'weapon' || (weaponTypeId !== null && item.weaponTypeId === weaponTypeId))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -36,8 +38,13 @@ export function selectEpicEquipment(
   itemId: string | null,
   weaponTypeId: WeaponTypeId | null,
   equipment: readonly Equipment[],
+  characterId?: string,
 ): EpicEquipmentSelection {
-  if (itemId !== null && !epicEquipmentOptions(equipment, slot, weaponTypeId).some((item) => item.id === itemId)) {
+  const selected = equipment.find((item) => item.id === selection[slot]);
+  if (selected?.usage?.ownerCharacterId === characterId && selected?.usage?.lockedSlot && itemId === null) return selection;
+  const fixed = characterId && equipment.find((item) => item.slot === slot && item.usage?.ownerCharacterId === characterId && item.usage.autoSelect && item.usage.lockedSlot);
+  if (fixed && itemId !== fixed.id) return selection;
+  if (itemId !== null && !epicEquipmentOptions(equipment, slot, weaponTypeId, characterId).some((item) => item.id === itemId)) {
     return selection;
   }
   return { ...selection, [slot]: itemId };

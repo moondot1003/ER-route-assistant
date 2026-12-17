@@ -4,6 +4,8 @@ export interface CraftingItem {
   id: string;
   name: string;
   rarity: Rarity;
+  /** Non-common items acquired without a manufacturing recipe, such as meteorite. */
+  isBasicMaterial?: boolean;
 }
 
 export interface ItemQuantity {
@@ -55,7 +57,7 @@ export function calculateBasicMaterials(
     const item = itemById.get(itemId);
     if (!item) throw new Error(`존재하지 않는 재료 ID: ${itemId}`);
     state.set(itemId, 'visiting');
-    if (item.rarity !== 'common') {
+    if (item.rarity !== 'common' && !item.isBasicMaterial) {
       const recipe = recipeByResult.get(itemId);
       if (!recipe) throw new Error(`제작법 누락: ${item.name} (${itemId})`);
       if (!Number.isSafeInteger(recipe.outputQuantity) || recipe.outputQuantity < 1) {
@@ -82,7 +84,7 @@ export function calculateBasicMaterials(
     const requested = demand.get(itemId) ?? 0;
     const available = owned.get(itemId) ?? 0;
     const needed = Math.max(0, requested - available);
-    if (item.rarity === 'common') {
+    if (item.rarity === 'common' || item.isBasicMaterial) {
       if (needed > 0) basicMaterials.push({ itemId, name: item.name, quantity: needed });
       continue;
     }

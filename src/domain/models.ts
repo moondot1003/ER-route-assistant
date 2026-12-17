@@ -1,7 +1,7 @@
 import type { WeaponTypeId } from './weaponTypes';
 
 export type DataSource = 'mock' | 'official-api';
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic';
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 export type EquipmentSlot = 'weapon' | 'chest' | 'head' | 'arm' | 'leg';
 export type EpicEquipmentSelection = Record<EquipmentSlot, string | null>;
 
@@ -22,6 +22,16 @@ export interface Equipment {
   visibleStatText?: readonly string[];
   numericStats?: Partial<Record<string, number>>;
   uniqueEffects?: readonly { id?: string; name: string; description: string }[];
+  usage?: {
+    ownerCharacterId: string;
+    grantedAtStart: boolean;
+    providedByPassive: boolean;
+    autoSelect: boolean;
+    lockedSlot: boolean;
+    countsForCrafting: boolean;
+    variantGroup?: string;
+    variantLabel?: string;
+  };
 }
 
 export interface ContainerMaterial {
@@ -44,6 +54,7 @@ export interface CraftingRecipe {
   resultItemId: string;
   outputQuantity: number;
   ingredients: CraftingIngredient[];
+  outputQuantitySource?: 'user-confirmed-equipment-rule' | 'local-verified' | 'verified-reference';
 }
 
 export interface StartingInventoryDefinition {
@@ -103,6 +114,7 @@ export interface GameData {
     source: 'local-snapshot' | 'official-api';
     snapshotRevision: string | null;
     patchVersion: string | null;
+    excludedOfficialItems?: number;
     sources: Readonly<Record<'characters' | 'equipment' | 'materials' | 'recipes' | 'regions' | 'fieldGathering' | 'startingInventory', string>>;
     /** An absent mapping means the official ID has not been verified. */
     officialIds: {
@@ -115,7 +127,7 @@ export interface GameData {
   weaponTypes: readonly { id: WeaponTypeId; en: string; ko: string }[];
   equipment: readonly Equipment[];
   materials: readonly { id: string; name: string; rarity: Rarity; acquisition: 'container' | 'field' | 'unspecified' }[];
-  items: readonly { id: string; name: string; rarity: Rarity }[];
+  items: readonly { id: string; name: string; rarity: Rarity; isBasicMaterial?: boolean }[];
   recipes: readonly CraftingRecipe[];
   startingInventory: StartingInventoryDefinition;
   regions: readonly { id: string; name: string; items: readonly { itemId: string; itemName: string; quantity: number }[] }[];

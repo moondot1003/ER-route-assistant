@@ -4,7 +4,7 @@ import { getStartingEquipment } from './startingEquipment';
 import { weaponTypes } from './weaponTypes';
 
 describe('Phase 1 mock catalog', () => {
-  it('defines the 23 player-provided weapon type names with local IDs', () => {
+  it('keeps distinct local weapon type IDs for the game types', () => {
     expect(weaponTypes).toHaveLength(23);
     expect(new Set(weaponTypes.map((type) => type.id)).size).toBe(23);
   });

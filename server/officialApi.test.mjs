@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, createOfficialApi, projectOfficialData } from './officialApi.mjs';
+
+function rows() {
+  return {
+    Character: [{ code: 1 }], CharacterMastery: [{ code: 1, weapon1: 'OneHandSword' }],
+    ItemWeapon: [{ code: 100, modeType: 0, itemGrade: 'Epic', weaponType: 'OneHandSword', makeMaterial1: 200, makeMaterial2: 0, initialCount: 1, attackPower: 12 }],
+    ItemArmor: [{ code: 400, modeType: '4,7', itemGrade: 'Epic' }], ItemMisc: [{ code: 200, modeType: 0, itemGrade: 'Common' }],
+    ItemSpecial: [{ code: 300, modeType: '4,7', itemGrade: 'Epic' }], ItemConsumable: [{ code: 500, modeType: '4,7' }],
+    Area: [{ code: 10, name: 'Harbor', areaType: 'Lumia', modeType: '1,2,3' }],
+    ItemSpawn: [{ areaCode: 10, itemCode: 200, areaSpawnGroup: 1, dropCount: 8 }],
+  };
+}
+const localization = 'Character/Name/1┃재키\nItem/Name/100┃실험 무기\nItem/Name/200┃실험 재료\nArea/Name/Harbor┃항구';
+
+function mockFetch(tables, options = {}) {
+  const calls = [];
+  const fetchImpl = vi.fn(async (url, init) => {
+    calls.push({ url: String(url), key: init?.headers?.['x-api-key'] });
+    if (options.httpStatus) return new Response('{}', { status: options.httpStatus });
+    if (String(url).endsWith('/l10n.txt')) return new Response(localization);
+    if (String(url).includes('/v1/l10n/Korean')) return Response.json({ code: 200, data: { l10Path: 'https://example.test/l10n.txt' } });
+    const table = String(url).split('/').at(-1);
+    return Response.json({ code: options.apiCode ?? 200, data: tables[table] });
+  });
+  return { fetchImpl, calls };
+}
+
+describe('official API request scope', () => {
+  it('projects current items and excludes another mode without treating dropCount as quantity', () => {
+    const projected = projectOfficialData(rows(), localization);
+    expect(projected.characters[0]).toMatchObject({ code: 1, name: '재키', weapons: ['OneHandSword'] });
+    expect(projected.items.map((item) => item.code)).toEqual([100, 200]);
+    expect(projected.items[0].stats).toEqual({ attackPower: 12 });
+    expect(projected.items[0].initialCount).toBe(1);
+    expect(projected.spawns).toEqual([{ areaCode: 10, itemCode: 200, group: 1 }]);
+  });
+  it('excludes an unnamed item and marks its ingredient as unresolved', () => {
+    const data = rows();
+    data.ItemSpawn.push({ areaCode: 10, itemCode: 100, areaSpawnGroup: 2, dropCount: 1 });
+    const projected = projectOfficialData(data, localization.replace('Item/Name/200┃실험 재료', ''));
+    expect(projected.unavailableItemNames).toBe(1);
+    expect(projected.items.map((item) => item.code)).toEqual([100]);
+    expect(projected.items[0].hasUnresolvedIngredient).toBe(true);
+  });
+  it('shares only an active request and sends the key only to the API origin', async () => {
+    const { fetchImpl, calls } = mockFetch(rows());
+    const client = createOfficialApi({ fetchImpl, readKey: async () => 'private-key', intervalMs: 0 });
+    const [first, second] = await Promise.all([client.load(), client.load()]);
+    expect(first).toBe(second);
+    expect(calls).toHaveLength(11);
+    expect(calls.slice(0, -1).every((call) => call.key === 'private-key')).toBe(true);
+    expect(calls.at(-1).key).toBeUndefined();
+  });
+  it.each([
+    [401, undefined, 'authentication-failed'], [429, undefined, 'rate-limited'],
+    [500, undefined, 'upstream-http-error'], [undefined, 403, 'upstream-code-error'],
+  ])('rejects HTTP %s and API code %s', async (httpStatus, apiCode, kind) => {
+    const { fetchImpl, calls } = mockFetch(rows(), { httpStatus, apiCode });
+    const client = createOfficialApi({ fetchImpl, readKey: async () => 'private-key', intervalMs: 0 });
+    await expect(client.load()).rejects.toMatchObject({ kind });
+    expect(calls).toHaveLength(1);
+  });
+  it('rejects missing tables and localization', async () => {
+    const data = rows();
+    data.Character = [];
+    const { fetchImpl } = mockFetch(data);
+    await expect(createOfficialApi({ fetchImpl, readKey: async () => 'private-key', intervalMs: 0 }).load())
+      .rejects.toMatchObject({ kind: 'invalid-Character' });
+    expect(() => projectOfficialData(rows(), '')).toThrow(ApiError);
+    expect(() => projectOfficialData(rows(), localization.replace('Character/Name/1┃재키', '')))
+      .toThrowError('incomplete-character-data');
+  });
+  it('does not leak a missing key or retry endlessly', async () => {
+    const { fetchImpl } = mockFetch(rows());
+    const client = createOfficialApi({ fetchImpl, readKey: async () => { throw new Error('secret'); }, intervalMs: 0 });
+    await expect(client.load()).rejects.toMatchObject({ kind: 'key-unavailable', message: 'key-unavailable' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});

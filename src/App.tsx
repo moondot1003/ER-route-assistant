@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { localSnapshotProvider } from './data/catalogRepository';
+import { localSnapshotProvider, officialApiProvider } from './data/catalogRepository';
 import { acquisitionForBasicMaterialWithData, calculateSelectedEquipmentMaterials } from './data/craftingRequirements';
 import { selectEpicEquipment } from './domain/equipmentSelection';
 import type { GameData } from './domain/models';
@@ -17,7 +17,8 @@ import { recommendRoutes } from './domain/routeRecommendations';
 import { RouteRecommendationsPanel } from './components/RouteRecommendationsPanel';
 import { regionMapPositions } from './data/regionMapPositions';
 import { toggleRouteRegion } from './domain/activeRoute';
-import { changeCharacterSelection, changeWeaponSelection, emptySelectionState, resetEquipmentSelection, resetSurvivorSelection } from './domain/selectionState';
+import { changeCharacterSelection, changeWeaponSelection, emptySelectionState, resetSurvivorSelection } from './domain/selectionState';
+import { applyCharacterEquipmentRules, resetChangeableEquipment } from './domain/specialEquipment';
 
 const emptyAvailability = new Map<string, ReadonlySet<string>>();
 
@@ -29,28 +30,49 @@ export default function App() {
   const [droneQuantities, setDroneQuantities] = useState<Record<string, number>>({});
   const [includeDroneRoutes, setIncludeDroneRoutes] = useState(true);
   const [error, setError] = useState('');
+  const [apiState, setApiState] = useState<'loading' | 'official' | 'fallback'>('loading');
+  const [apiMessage, setApiMessage] = useState('');
+  const [retryToken, setRetryToken] = useState(0);
 
   useEffect(() => {
     let active = true;
-    localSnapshotProvider.loadGameData().then((loaded) => {
+    setApiState('loading');
+    setCatalog(null);
+    officialApiProvider.loadGameData().then((loaded) => {
       if (!active) return;
       setCatalog(loaded);
+      setApiState('official');
+      setApiMessage('');
+      setSelection(emptySelectionState());
+      setActiveRoute([]);
+      setDroneQuantities({});
     }).catch((cause: unknown) => {
-      if (active) setError(cause instanceof Error ? cause.message : '데이터를 불러오지 못했습니다.');
+      if (!active) return;
+      setApiMessage(cause instanceof Error ? cause.message : '공식 API를 불러오지 못했습니다.');
+      localSnapshotProvider.loadGameData().then((loaded) => {
+        if (!active) return;
+        setCatalog(loaded);
+        setApiState('fallback');
+        setSelection(emptySelectionState());
+        setActiveRoute([]);
+        setDroneQuantities({});
+      }).catch((fallbackCause: unknown) => {
+        if (active) setError(fallbackCause instanceof Error ? fallbackCause.message : '데이터를 불러오지 못했습니다.');
+      });
     });
     return () => { active = false; };
-  }, []);
+  }, [retryToken]);
 
   const { materials, materialError } = useMemo(() => {
     if (!catalog) return { materials: [] as ReturnType<typeof acquisitionForBasicMaterialWithData>[], materialError: '' };
     try {
-      return { materials: calculateSelectedEquipmentMaterials(selectedEpicEquipment, selectedWeaponTypeId, catalog)
+      return { materials: calculateSelectedEquipmentMaterials(selectedEpicEquipment, selectedWeaponTypeId, catalog, selectedCharacterId)
         .basicMaterials.map((material) => acquisitionForBasicMaterialWithData(material, catalog)), materialError: '' };
     } catch (cause) {
       return { materials: [] as ReturnType<typeof acquisitionForBasicMaterialWithData>[],
         materialError: cause instanceof Error ? cause.message : '알 수 없는 계산 오류' };
     }
-  }, [catalog, selectedEpicEquipment, selectedWeaponTypeId]);
+  }, [catalog, selectedEpicEquipment, selectedWeaponTypeId, selectedCharacterId]);
   const availability = catalog?.materialAvailability ?? emptyAvailability;
   const routeRegionIds = activeRoute.length > 0 ? activeRoute : null;
   const materialPlan = useMemo(() => reconcileMaterialPlan(
@@ -63,11 +85,11 @@ export default function App() {
   }, [droneQuantities, materialPlan]);
 
   const craftable = useMemo(() => findCraftableEquipment(
-    activeRoute, selectedWeaponTypeId, availability, catalog ?? undefined,
-  ), [activeRoute, selectedWeaponTypeId, availability, catalog]);
+    activeRoute, selectedWeaponTypeId, availability, catalog ?? undefined, selectedCharacterId,
+  ), [activeRoute, selectedWeaponTypeId, availability, catalog, selectedCharacterId]);
 
   if (error) return <main className="app-shell"><p role="alert" className="error">{error}</p></main>;
-  if (!catalog) return <main className="app-shell"><p>시연 데이터를 불러오는 중…</p></main>;
+  if (!catalog) return <main className="app-shell"><p>공식 게임 데이터를 조회하는 중…</p></main>;
 
   const character = catalog.characters.find((entry) => entry.id === selectedCharacterId);
   if (selectedCharacterId && !character) return <main className="app-shell"><p role="alert" className="error">실험체를 찾을 수 없습니다.</p></main>;
@@ -87,13 +109,19 @@ export default function App() {
 
   function selectCharacter(characterId: string) {
     if (characterId && !catalog?.characters.some((entry) => entry.id === characterId)) return;
-    setSelection((current) => changeCharacterSelection(current, characterId));
+    setSelection((current) => {
+      const changed = changeCharacterSelection(current, characterId);
+      return catalog ? { ...changed, equipment: applyCharacterEquipmentRules(changed.equipment, catalog, characterId) } : changed;
+    });
   }
 
   function selectWeaponType(weaponTypeId: WeaponTypeId | null) {
     if (weaponTypeId !== null && (!catalog?.weaponTypes.some((type) => type.id === weaponTypeId) ||
       !character?.supportedWeaponTypes.includes(weaponTypeId))) return;
-    setSelection((current) => changeWeaponSelection(current, weaponTypeId));
+    setSelection((current) => {
+      const changed = changeWeaponSelection(current, weaponTypeId);
+      return catalog ? { ...changed, equipment: applyCharacterEquipmentRules(changed.equipment, catalog, changed.characterId) } : changed;
+    });
   }
 
   function updateRoute(nextRoute: string[]) {
@@ -106,12 +134,12 @@ export default function App() {
 
   function selectCraftable(slot: EquipmentSlot, itemId: string | null) {
     if (!catalog) return;
-    const nextEquipment = selectEpicEquipment(selectedEpicEquipment, slot, itemId, selectedWeaponTypeId, catalog.equipment);
+    const nextEquipment = selectEpicEquipment(selectedEpicEquipment, slot, itemId, selectedWeaponTypeId, catalog.equipment, selectedCharacterId);
     setSelection((current) => ({ ...current, equipment: nextEquipment }));
     if (!itemId) return;
     const candidate = [...craftable[slot].oneDrone].find((entry) => entry.item.id === itemId);
     if (!candidate?.droneMaterial) return;
-    const combined = calculateSelectedEquipmentMaterials(nextEquipment, selectedWeaponTypeId, catalog)
+    const combined = calculateSelectedEquipmentMaterials(nextEquipment, selectedWeaponTypeId, catalog, selectedCharacterId)
       .basicMaterials.map((material) => acquisitionForBasicMaterialWithData(material, catalog));
     setDroneQuantities((current) => designateCandidateDroneMaterial(
       { routeRegionIds, droneQuantities: current }, candidate.droneMaterial!.itemId,
@@ -128,7 +156,10 @@ export default function App() {
 
       <div className="disclaimer" role="note">
         <strong>데이터 출처</strong>
-        <span>실험체는 가상 데이터입니다. 장비 이름·등급은 수집 자료와 플레이어의 게임 내 확인 결과를 사용하며, 공식 API로 검증한 현재 패치 데이터는 아닙니다.</span>
+        {apiState === 'official' && <span>공식 API 조회 결과입니다. 제작 결과 수량·시작 장비·채집 및 드론 규칙은 기존 확인 자료를 사용합니다. 지역 아이템은 획득 가능 여부만 반영합니다. 한국어 이름을 확인할 수 없어 제외된 아이템: {catalog.metadata.excludedOfficialItems ?? 0}개.</span>}
+        {apiState === 'fallback' && <span role="alert">공식 API 조회 실패 ({apiMessage}). 기존 로컬 스냅샷의 시연용 실험체와 수집 자료를 사용 중이며 최신 공식 데이터가 아닙니다.</span>}
+        {apiState === 'loading' && <span>공식 API를 다시 조회하는 중…</span>}
+        {apiState !== 'loading' && <button className="reset-button" type="button" onClick={() => setRetryToken((value) => value + 1)}>공식 데이터 다시 조회</button>}
       </div>
 
       <div className="workspace-grid">
@@ -143,15 +174,21 @@ export default function App() {
               <WeaponTypeSelector supportedTypes={character?.supportedWeaponTypes ?? []} value={selectedWeaponTypeId} onChange={selectWeaponType} />
             </div>
             <p className="selection-summary">{character ? `${character.name} · ${selectedType?.ko ?? '무기 유형 선택 안 함'}` : '실험체 선택 안 함'}</p>
+            {catalog.metadata.source === 'official-api' && selectedWeaponTypeId &&
+              !catalog.startingInventory.commonWeaponByType[selectedWeaponTypeId] &&
+              !catalog.equipment.some((item) => item.weaponTypeId === selectedWeaponTypeId && item.usage?.ownerCharacterId === selectedCharacterId && item.usage.providedByPassive) &&
+              <p className="route-shortfall-note">이 무기 유형의 시작 장비가 확인되지 않아 제작 재료와 루트를 계산할 수 없습니다.</p>}
           </section>
 
           <EquipmentSelectionPanel
             equipment={catalog.equipment}
+            characterId={selectedCharacterId}
             weaponTypeId={selectedWeaponTypeId}
             selection={selectedEpicEquipment}
             onChange={(slot, itemId) => setSelection((current) => ({ ...current, equipment:
-              selectEpicEquipment(current.equipment, slot, itemId, current.weaponTypeId, catalog.equipment) }))}
-            onReset={() => setSelection((current) => resetEquipmentSelection(current))}
+              selectEpicEquipment(current.equipment, slot, itemId, current.weaponTypeId, catalog.equipment, current.characterId) }))}
+            onReset={() => setSelection((current) => ({ ...current, equipment:
+              resetChangeableEquipment(current.equipment, catalog, current.characterId) }))}
           />
 
           <section className="panel placeholder-panel" aria-labelledby="build-ups-title">
@@ -165,7 +202,8 @@ export default function App() {
             <CraftableEquipmentPanel candidates={craftable} equipment={catalog.equipment}
               selection={selectedEpicEquipment} weaponTypeId={selectedWeaponTypeId} hasRoute={activeRoute.length > 0}
               droneQuantities={materialPlan.droneQuantities}
-              onChange={selectCraftable} onReset={() => setSelection((current) => resetEquipmentSelection(current))} />
+              onChange={selectCraftable} onReset={() => setSelection((current) => ({ ...current, equipment:
+                resetChangeableEquipment(current.equipment, catalog, current.characterId) }))} />
           </LumiaMapPanel>
 
           <RequiredMaterialsPanel

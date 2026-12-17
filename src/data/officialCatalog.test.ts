@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { createOfficialCatalog, type OfficialProjection } from './officialCatalog';
+import { calculateBasicMaterials } from '../domain/craftingCalculator';
+import { acquisitionForBasicMaterialWithData } from './craftingRequirements';
+import { recommendRoutes } from '../domain/routeRecommendations';
+import { calculateSelectedEquipmentMaterials, startingInventoryForWeapon } from './craftingRequirements';
+import { emptyEpicEquipmentSelection, epicEquipmentOptions, selectEpicEquipment } from '../domain/equipmentSelection';
+import { applyCharacterEquipmentRules, resetChangeableEquipment } from '../domain/specialEquipment';
+import { findCraftableEquipment } from '../domain/craftableEquipment';
+
+const fixture: OfficialProjection = {
+  fetchedAt: '2026-01-01T00:00:00.000Z',
+  characters: [{ code: 1, name: '실험 실험체', weapons: ['OneHandSword', 'HighAngleFire'] }],
+  items: [
+    { code: 1, name: '셔츠', kind: 'ItemArmor', grade: 'Common', slot: 'Chest', weaponType: null, ingredients: [], hasUnresolvedIngredient: false, stats: {} },
+    { code: 2, name: '운동화', kind: 'ItemArmor', grade: 'Common', slot: 'Leg', weaponType: null, ingredients: [], hasUnresolvedIngredient: false, stats: {} },
+    { code: 3, name: '덧댄 가죽', kind: 'ItemMisc', grade: 'Common', slot: null, weaponType: null, ingredients: [], hasUnresolvedIngredient: false, stats: {} },
+    { code: 4, name: '가죽 갑옷', kind: 'ItemArmor', grade: 'Uncommon', slot: 'Chest', weaponType: null, ingredients: [1, 3], hasUnresolvedIngredient: false, stats: { defense: 17 } },
+    { code: 5, name: '실험 무기', kind: 'ItemWeapon', grade: 'Epic', slot: 'Weapon', weaponType: 'OneHandSword', ingredients: [], hasUnresolvedIngredient: false, stats: { attackPower: 20 } },
+  ],
+  areas: [{ code: 10, name: '항구', apiName: 'Harbor', hasHyperloop: false }],
+  spawns: [{ areaCode: 10, itemCode: 3, group: 1001 }],
+};
+
+describe('official projection adapter', () => {
+  it('uses official IDs while keeping verified recipe quantities and route membership', () => {
+    const data = createOfficialCatalog(fixture);
+    expect(data.metadata.officialIds.items.get('official:item:4')).toBe('4');
+    expect(data.characters[0].supportedWeaponTypes).toEqual(['dagger', 'throw']);
+    expect(data.equipment.find((item) => item.id === 'official:item:4')?.numericStats).toEqual({ defense: 17 });
+    const calculation = calculateBasicMaterials([{ itemId: 'official:item:4', quantity: 1 }], data.items, data.recipes,
+      [{ itemId: 'official:item:1', quantity: 1 }]);
+    expect(calculation.basicMaterials).toEqual([{ itemId: 'official:item:3', name: '덧댄 가죽', quantity: 1 }]);
+    const materials = calculation.basicMaterials.map((item) => acquisitionForBasicMaterialWithData(item, data));
+    expect(recommendRoutes(materials, data.regions, data.materialAvailability, 1)[0]?.orderedRegionIds).toEqual(['harbor']);
+  });
+  it('uses the official equipment ingredients when old hand-entered ingredients differ', () => {
+    const changed: OfficialProjection = { ...fixture, items: fixture.items.map((item) => item.code === 4 ? { ...item, ingredients: [1, 2] } : item) };
+    expect(createOfficialCatalog(changed).recipes.find((recipe) => recipe.resultItemId === 'official:item:4')).toMatchObject({
+      outputQuantity: 1, outputQuantitySource: 'user-confirmed-equipment-rule',
+      ingredients: [{ itemId: 'official:item:1', quantity: 1 }, { itemId: 'official:item:2', quantity: 1 }],
+    });
+  });
+});
+
+const item = (code: number, name: string, kind: string, grade: string, slot: string | null,
+  weaponType: string | null, ingredients: number[] = [], stats: Record<string, number> = {}) =>
+  ({ code, name, kind, grade, slot, weaponType, ingredients, hasUnresolvedIngredient: false, stats });
+
+const characterFixture: OfficialProjection = {
+  fetchedAt: '2026-01-01T00:00:00.000Z',
+  characters: [
+    { code: 6, name: '나딘', weapons: ['CrossBow'] },
+    { code: 44, name: '에키온', weapons: ['VFArm'] },
+    { code: 51, name: '프리야', weapons: ['Guitar'] },
+  ],
+  items: [
+    item(1, '셔츠', 'ItemArmor', 'Common', 'Chest', null),
+    item(2, '운동화', 'ItemArmor', 'Common', 'Leg', null),
+    item(3, '석궁', 'ItemWeapon', 'Common', 'Weapon', 'CrossBow'),
+    item(4, '나뭇가지', 'ItemMisc', 'Common', null, null),
+    item(5, '크로스보우', 'ItemWeapon', 'Uncommon', 'Weapon', 'CrossBow', [3, 4]),
+    item(6, '쌍안경', 'ItemMisc', 'Common', null, null),
+    item(7, '저격궁', 'ItemWeapon', 'Rare', 'Weapon', 'CrossBow', [5, 6]),
+    item(8, '고무', 'ItemMisc', 'Common', null, null),
+    item(9, '저격 크로스보우', 'ItemWeapon', 'Epic', 'Weapon', 'CrossBow', [7, 8]),
+    item(10, '보급형 기타', 'ItemWeapon', 'Common', 'Weapon', 'Guitar'),
+    item(11, '만개하는 선율', 'ItemArmor', 'Epic', 'Head', null, [1, 4], { skillAmp: 73 }),
+    item(12, '데스애더퀸', 'ItemWeapon', 'Epic', 'Weapon', 'VFArm', [3, 4], { attackPower: 60 }),
+    item(13, '블랙맘바킹', 'ItemWeapon', 'Epic', 'Weapon', 'VFArm', [3, 4], { attackPower: 50 }),
+    item(14, '슈퍼사이드와인더', 'ItemWeapon', 'Epic', 'Weapon', 'VFArm', [3, 4], { attackPower: 68 }),
+  ],
+  areas: [
+    { code: 10, name: '항구', apiName: 'Harbor', hasHyperloop: false },
+    { code: 20, name: '창고', apiName: 'Warehouse', hasHyperloop: false },
+  ],
+  spawns: [
+    { areaCode: 10, itemCode: 6, group: 1 },
+    { areaCode: 10, itemCode: 8, group: 1 },
+    { areaCode: 20, itemCode: 6, group: 2 },
+  ],
+};
+
+describe('character-specific official equipment', () => {
+  const data = createOfficialCatalog(characterFixture);
+  const nadine = 'official:character:6';
+  const echion = 'official:character:44';
+  const priya = 'official:character:51';
+
+  it('resolves Nadine crossbow starter, materials and a route', () => {
+    expect(data.startingInventory.commonWeaponByType.crossbow).toBe('official:item:3');
+    const selection = { ...emptyEpicEquipmentSelection(), weapon: 'official:item:9' };
+    const materials = calculateSelectedEquipmentMaterials(selection, 'crossbow', data, nadine).basicMaterials;
+    expect(materials.map((entry) => [entry.name, entry.quantity])).toEqual([
+      ['고무', 1], ['나뭇가지', 1], ['쌍안경', 1],
+    ]);
+    const acquired = materials.map((entry) => acquisitionForBasicMaterialWithData(entry, data));
+    expect(recommendRoutes(acquired, data.regions, data.materialAvailability, 5)[0]?.orderedRegionIds).toEqual(['harbor']);
+  });
+
+  it('automatically locks Priya head equipment and excludes its ingredients', () => {
+    const selection = applyCharacterEquipmentRules(emptyEpicEquipmentSelection(), data, priya);
+    expect(selection.head).toBe('official:item:11');
+    expect(data.equipment.find((entry) => entry.id === selection.head)?.numericStats).toEqual({ skillAmp: 73 });
+    expect(selectEpicEquipment(selection, 'head', null, 'guitar', data.equipment, priya)).toEqual(selection);
+    expect(resetChangeableEquipment(selection, data, priya).head).toBe(selection.head);
+    expect(calculateSelectedEquipmentMaterials(selection, 'guitar', data, priya).basicMaterials).toEqual([]);
+    expect(epicEquipmentOptions(data.equipment, 'head', 'crossbow', nadine).map((entry) => entry.id)).not.toContain(selection.head);
+    expect(findCraftableEquipment(['harbor'], 'guitar', data.materialAvailability, data, priya).head.direct).toEqual([]);
+  });
+
+  it('offers three Echion passive variants with different official stats and no ingredients', () => {
+    expect(startingInventoryForWeapon('vf-prosthetic', data, echion).map((entry) => entry.itemId))
+      .toEqual(['official:item:1', 'official:item:2']);
+    const choices = epicEquipmentOptions(data.equipment, 'weapon', 'vf-prosthetic', echion);
+    expect(choices.map((entry) => entry.name)).toEqual(['데스애더퀸', '블랙맘바킹', '슈퍼사이드와인더']);
+    expect(choices.map((entry) => entry.numericStats?.attackPower)).toEqual([60, 50, 68]);
+    let selection = emptyEpicEquipmentSelection();
+    for (const choice of choices) {
+      selection = selectEpicEquipment(selection, 'weapon', choice.id, 'vf-prosthetic', data.equipment, echion);
+      expect(selection.weapon).toBe(choice.id);
+      expect(calculateSelectedEquipmentMaterials(selection, 'vf-prosthetic', data, echion).basicMaterials).toEqual([]);
+    }
+    expect(selectEpicEquipment(selection, 'weapon', null, 'vf-prosthetic', data.equipment, echion)).toEqual(selection);
+    expect(epicEquipmentOptions(data.equipment, 'weapon', 'crossbow', nadine).some((entry) => entry.usage)).toBe(false);
+    expect(findCraftableEquipment(['harbor'], 'vf-prosthetic', data.materialAvailability, data, echion).weapon.direct).toEqual([]);
+  });
+
+  it('shares a verified multi-output intermediate across equipment and preserves surplus', () => {
+    const extended: OfficialProjection = { ...characterFixture, items: [
+      ...characterFixture.items,
+      { ...item(20, '유리병', 'ItemMisc', 'Common', null, null), initialCount: 1 },
+      { ...item(21, '돌멩이', 'ItemMisc', 'Common', null, null), initialCount: 1 },
+      { ...item(22, '유리 조각', 'ItemMisc', 'Uncommon', null, null, [20, 21]), initialCount: 2 },
+      item(23, '실험 머리', 'ItemArmor', 'Epic', 'Head', null, [22, 4]),
+      item(24, '실험 팔', 'ItemArmor', 'Epic', 'Arm', null, [22, 6]),
+      item(25, '실험 석궁', 'ItemWeapon', 'Epic', 'Weapon', 'CrossBow', [22, 8]),
+    ] };
+    const extendedData = createOfficialCatalog(extended);
+    expect(extendedData.recipes.find((recipe) => recipe.resultItemId === 'official:item:22')).toMatchObject({
+      outputQuantity: 2, outputQuantitySource: 'local-verified',
+    });
+    const two = { ...emptyEpicEquipmentSelection(), head: 'official:item:23', arm: 'official:item:24' };
+    const twoResult = calculateSelectedEquipmentMaterials(two, 'crossbow', extendedData, nadine);
+    expect(twoResult.basicMaterials.find((entry) => entry.name === '유리병')?.quantity).toBe(1);
+    expect(twoResult.basicMaterials.find((entry) => entry.name === '돌멩이')?.quantity).toBe(1);
+    const threeResult = calculateSelectedEquipmentMaterials({ ...two, weapon: 'official:item:25' }, 'crossbow', extendedData, nadine);
+    expect(threeResult.basicMaterials.find((entry) => entry.name === '유리병')?.quantity).toBe(2);
+    expect(threeResult.surplus).toContainEqual({ itemId: 'official:item:22', quantity: 1 });
+    const mismatched: OfficialProjection = { ...extended, items: extended.items.map((entry) =>
+      entry.code === 22 ? { ...entry, initialCount: 1 } : entry) };
+    expect(createOfficialCatalog(mismatched).recipes.some((recipe) => recipe.resultItemId === 'official:item:22')).toBe(false);
+  });
+});

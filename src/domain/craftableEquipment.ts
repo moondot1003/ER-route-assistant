@@ -31,6 +31,7 @@ export function findCraftableEquipment(
   routeRegionIds: readonly string[], weaponTypeId: WeaponTypeId | null,
   availability: MaterialAvailability,
   data: GameData = localSnapshot,
+  characterId?: string,
 ): CraftableCandidates {
   const result: CraftableCandidates = {
     weapon: { direct: [], oneDrone: [] }, chest: { direct: [], oneDrone: [] },
@@ -38,10 +39,11 @@ export function findCraftableEquipment(
   };
   if (routeRegionIds.length === 0) return result;
   for (const slot of equipmentSlots) {
-    for (const item of epicEquipmentOptions(data.equipment, slot, weaponTypeId)) {
+    for (const item of epicEquipmentOptions(data.equipment, slot, weaponTypeId, characterId)) {
+      if (item.usage && !item.usage.countsForCrafting) continue;
       try {
         const selection = { ...emptyEpicEquipmentSelection(), [slot]: item.id };
-        const materials = calculateSelectedEquipmentMaterials(selection, weaponTypeId, data)
+        const materials = calculateSelectedEquipmentMaterials(selection, weaponTypeId, data, characterId)
           .basicMaterials.map((material) => acquisitionForBasicMaterialWithData(material, data));
         const classified = classifyCandidateMaterials(materials, routeRegionIds, availability);
         if (classified.kind === 'direct') result[slot].direct.push({ item, droneMaterial: null });

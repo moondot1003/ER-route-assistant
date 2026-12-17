@@ -12,10 +12,11 @@ interface Props {
   disabled?: boolean;
   unavailable?: boolean;
   warning?: string;
+  allowClear?: boolean;
   onChange: (itemId: string | null) => void;
 }
 
-export function EquipmentDropdown({ label, value, selectedItem, direct, directLabel = '현재 경로에서 제작 가능', oneDrone = [], disabled, unavailable, warning, onChange }: Props) {
+export function EquipmentDropdown({ label, value, selectedItem, direct, directLabel = '현재 경로에서 제작 가능', oneDrone = [], disabled, unavailable, warning, allowClear = true, onChange }: Props) {
   const details = useRef<HTMLDetailsElement>(null);
   const all = [...direct, ...oneDrone];
   function choose(itemId: string | null) {
@@ -54,7 +55,7 @@ export function EquipmentDropdown({ label, value, selectedItem, direct, directLa
         {selectedItem?.name ?? (disabled ? '무기 유형 선택 필요' : '선택 안 함')}
       </summary>
       {!disabled && <div className="dropdown-menu" role="listbox" aria-label={`${label} 장비`}>
-        <button type="button" role="option" aria-selected={value === null} className="dropdown-option" onClick={() => choose(null)}>선택 안 함</button>
+        {allowClear && <button type="button" role="option" aria-selected={value === null} className="dropdown-option" onClick={() => choose(null)}>선택 안 함</button>}
         {unavailable && selectedItem && <><span className="dropdown-group-label">현재 경로에서 제작 불가</span>{renderOption({ item: selectedItem })}</>}
         {direct.length > 0 && directLabel && <span className="dropdown-group-label">{directLabel}</span>}
         {direct.map(renderOption)}
