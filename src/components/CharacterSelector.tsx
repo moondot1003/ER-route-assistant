@@ -1,7 +1,7 @@
 import type { Character } from '../domain/models';
 
 interface Props {
-  characters: Character[];
+  characters: readonly Character[];
   value: string;
   onChange: (characterId: string) => void;
 }

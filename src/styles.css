@@ -124,7 +124,7 @@ button, select { font: inherit; }
 .map-marker:hover, .map-marker:focus-visible { z-index: 3; outline: 2px solid #fff; }
 .placeholder-panel { min-height: 110px; }
 .material-icons { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 16px 0 0; padding: 0; }
-.material-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 46px; height: 44px; padding: 0 6px; border: 1px solid #637583; border-radius: 7px; background: #213140; color: #e8edf4; font-size: 12px; }
+.material-icon { position: relative; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 4px; width: max-content; min-width: 46px; height: 44px; padding: 0 9px; border: 1px solid #637583; border-radius: 7px; background: #213140; color: #e8edf4; font-size: 12px; white-space: nowrap; }
 .material-icon--missing { border: 2px solid #e46e67; }
 .material-icon--drone { border: 2px solid #e4c45c; }
 .material-icon-mark { font-weight: 700; }

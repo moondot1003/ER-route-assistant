@@ -67,31 +67,29 @@ export function deriveMaterialTables(
       throw new Error(`잘못된 필요 수량: ${material.itemId}`);
     }
     const obtainable = plan.routeRegionIds?.some((regionId) => availability.get(regionId)!.has(material.itemId)) ?? false;
-    if (obtainable) {
-      tables.included.push(material);
+    const requested = plan.droneQuantities[material.itemId] ?? 0;
+    const droneQuantity = droneDesignationBlockReason(material) === null && Number.isSafeInteger(requested)
+      ? Math.max(0, Math.min(material.quantity, requested)) : 0;
+    const remaining = material.quantity - droneQuantity;
+    if (remaining > 0 && obtainable) {
+      tables.included.push({ ...material, quantity: remaining });
       if (validPositiveUnit(material.unitsPerAcquisition)) {
-        const acquired = Math.ceil(material.quantity / material.unitsPerAcquisition) * material.unitsPerAcquisition;
-        if (acquired > material.quantity) tables.surplus.push({ itemId: material.itemId, quantity: acquired - material.quantity });
+        const acquired = Math.ceil(remaining / material.unitsPerAcquisition) * material.unitsPerAcquisition;
+        if (acquired > remaining) tables.surplus.push({ itemId: material.itemId, quantity: acquired - remaining });
       }
-    } else {
-      const requested = plan.droneQuantities[material.itemId] ?? 0;
-      const droneQuantity = droneDesignationBlockReason(material) === null && Number.isSafeInteger(requested)
-        ? Math.max(0, Math.min(material.quantity, requested)) : 0;
-      const remaining = material.quantity - droneQuantity;
-      if (remaining > 0) {
-        (plan.routeRegionIds === null ? tables.unassigned : tables.missing).push({ ...material, quantity: remaining });
-      }
-      if (droneQuantity === 0 || !validPositiveUnit(material.droneUnitsPerCall)) continue;
-      const requiredCalls = Math.ceil(droneQuantity / material.droneUnitsPerCall);
-      const plannedUnits = requiredCalls * material.droneUnitsPerCall;
-      tables.drone.push({ ...material, quantity: droneQuantity, droneUnitsPerCall: material.droneUnitsPerCall, requiredCalls, plannedUnits });
-      if (plannedUnits > droneQuantity) tables.surplus.push({ itemId: material.itemId, quantity: plannedUnits - droneQuantity });
+    } else if (remaining > 0) {
+      (plan.routeRegionIds === null ? tables.unassigned : tables.missing).push({ ...material, quantity: remaining });
     }
+    if (droneQuantity === 0 || !validPositiveUnit(material.droneUnitsPerCall)) continue;
+    const requiredCalls = Math.ceil(droneQuantity / material.droneUnitsPerCall);
+    const plannedUnits = requiredCalls * material.droneUnitsPerCall;
+    tables.drone.push({ ...material, quantity: droneQuantity, droneUnitsPerCall: material.droneUnitsPerCall, requiredCalls, plannedUnits });
+    if (plannedUnits > droneQuantity) tables.surplus.push({ itemId: material.itemId, quantity: plannedUnits - droneQuantity });
   }
   return tables;
 }
 
-/** Drop drone choices that are no longer required or have become route obtainable. */
+/** Drop drone choices that are no longer required or exceed current demand. */
 export function reconcileMaterialPlan(
   plan: MaterialPlanState,
   materials: readonly PlanMaterial[],
@@ -110,7 +108,7 @@ export function setMaterialPlanRoute(
   return reconcileMaterialPlan({ ...plan, routeRegionIds: routeRegionIds === null ? null : [...routeRegionIds] }, materials, availability);
 }
 
-/** A manual drone plan has no call-count cap; included materials cannot be designated. */
+/** A manual drone plan has no call-count cap, including for route-obtainable materials. */
 export function adjustDroneQuantityInMaterialPlan(
   plan: MaterialPlanState,
   itemId: string,
@@ -120,8 +118,7 @@ export function adjustDroneQuantityInMaterialPlan(
 ): MaterialPlanState {
   const current = reconcileMaterialPlan(plan, materials, availability);
   const candidate = materials.find((material) => material.itemId === itemId);
-  if (!candidate || droneDesignationBlockReason(candidate) !== null ||
-    current.routeRegionIds?.some((regionId) => availability.get(regionId)?.has(itemId))) return current;
+  if (!candidate || droneDesignationBlockReason(candidate) !== null) return current;
   const next = Math.max(0, Math.min(candidate.quantity, (current.droneQuantities[itemId] ?? 0) + delta));
   const droneQuantities = { ...current.droneQuantities };
   if (next === 0) delete droneQuantities[itemId];

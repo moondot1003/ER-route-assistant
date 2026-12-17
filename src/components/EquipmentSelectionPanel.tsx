@@ -4,7 +4,7 @@ import { equipmentSlotLabels, equipmentSlots, epicEquipmentOptions } from '../do
 import { EquipmentDropdown } from './EquipmentDropdown';
 
 interface Props {
-  equipment: Equipment[];
+  equipment: readonly Equipment[];
   weaponTypeId: WeaponTypeId | null;
   selection: EpicEquipmentSelection;
   onChange: (slot: EquipmentSlot, itemId: string | null) => void;

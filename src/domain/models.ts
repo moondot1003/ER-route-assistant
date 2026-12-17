@@ -18,6 +18,10 @@ export interface Equipment {
   slot: EquipmentSlot;
   weaponTypeId?: WeaponTypeId;
   statBonuses?: Partial<Record<'attackPower' | 'attackSpeed' | 'defense' | 'hp' | 'cooldownReduction', number>>;
+  /** Raw source text stays available until individual values are verified. */
+  visibleStatText?: readonly string[];
+  numericStats?: Partial<Record<string, number>>;
+  uniqueEffects?: readonly { id?: string; name: string; description: string }[];
 }
 
 export interface ContainerMaterial {
@@ -92,4 +96,34 @@ export interface Catalog {
   recipes: CraftingRecipe[];
   startingInventory: StartingInventoryDefinition;
   areas: LootArea[];
+}
+
+export interface GameData {
+  metadata: {
+    source: 'local-snapshot' | 'official-api';
+    snapshotRevision: string | null;
+    patchVersion: string | null;
+    sources: Readonly<Record<'characters' | 'equipment' | 'materials' | 'recipes' | 'regions' | 'fieldGathering' | 'startingInventory', string>>;
+    /** An absent mapping means the official ID has not been verified. */
+    officialIds: {
+      characters: ReadonlyMap<string, string>;
+      items: ReadonlyMap<string, string>;
+      regions: ReadonlyMap<string, string>;
+    };
+  };
+  characters: readonly Character[];
+  weaponTypes: readonly { id: WeaponTypeId; en: string; ko: string }[];
+  equipment: readonly Equipment[];
+  materials: readonly { id: string; name: string; rarity: Rarity; acquisition: 'container' | 'field' | 'unspecified' }[];
+  items: readonly { id: string; name: string; rarity: Rarity }[];
+  recipes: readonly CraftingRecipe[];
+  startingInventory: StartingInventoryDefinition;
+  regions: readonly { id: string; name: string; items: readonly { itemId: string; itemName: string; quantity: number }[] }[];
+  fieldGatheringRules: readonly { materialId: string; availableRegionIds: readonly string[] }[];
+  materialAvailability: ReadonlyMap<string, ReadonlySet<string>>;
+  acquisitionUnits: {
+    containerDefault: number;
+    fieldDefault: number;
+    byItemId: ReadonlyMap<string, number>;
+  };
 }

@@ -1,12 +1,12 @@
-import type { Catalog } from '../domain/models';
-import { mockCatalog } from './mockCatalog';
+import type { GameData } from '../domain/models';
+import { localSnapshot } from './localSnapshot';
 
-export interface CatalogRepository {
-  loadCatalog(): Promise<Catalog>;
+export interface GameDataProvider {
+  loadGameData(): Promise<GameData>;
 }
 
-export const catalogRepository: CatalogRepository = {
-  async loadCatalog() {
-    return mockCatalog;
+export const localSnapshotProvider: GameDataProvider = {
+  async loadGameData() {
+    return localSnapshot;
   },
 };

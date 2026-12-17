@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { MaterialIcon } from './MaterialIcon';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 describe('material tile context menu', () => {
+  it('shows the full Korean name and quantity on the tile', () => {
+    for (const name of ['나뭇가지', '돌멩이']) {
+      let delta = 0;
+      const icon = MaterialIcon({
+        material: { itemId: name, name, quantity: 1, acquisition: 'field', unitsPerAcquisition: 2, droneUnitsPerCall: 2 },
+        status: 'included', onAdjustDrone: (_id, next) => { delta = next; },
+      });
+      const html = renderToStaticMarkup(icon);
+      expect(html).toContain(`>${name}</span>`);
+      expect(html).toContain('×1');
+      expect(html).not.toContain('드론 지정 불가');
+      icon.props.onContextMenu({ preventDefault: () => {} });
+      expect(delta).toBe(1);
+    }
+  });
   it('prevents the browser menu on the tile and forwards the material ID', () => {
     let prevented = false;
     let toggled = '';

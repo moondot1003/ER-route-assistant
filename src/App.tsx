@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { catalogRepository } from './data/catalogRepository';
-import { equipmentCatalog } from './data/equipmentCatalog';
-import { acquisitionForBasicMaterial, calculateSelectedEquipmentMaterials } from './data/craftingRequirements';
+import { localSnapshotProvider } from './data/catalogRepository';
+import { acquisitionForBasicMaterialWithData, calculateSelectedEquipmentMaterials } from './data/craftingRequirements';
 import { selectEpicEquipment } from './domain/equipmentSelection';
-import type { Catalog } from './domain/models';
-import { weaponTypes, type WeaponTypeId } from './domain/weaponTypes';
+import type { GameData } from './domain/models';
+import type { WeaponTypeId } from './domain/weaponTypes';
 import { CharacterSelector } from './components/CharacterSelector';
 import { EquipmentSelectionPanel } from './components/EquipmentSelectionPanel';
 import { CraftableEquipmentPanel } from './components/CraftableEquipmentPanel';
@@ -14,18 +13,16 @@ import { WeaponTypeSelector } from './components/WeaponTypeSelector';
 import { adjustDroneQuantityInMaterialPlan, deriveMaterialTables, designateCandidateDroneMaterial, reconcileMaterialPlan, setMaterialPlanRoute } from './domain/materialPlan';
 import { findCraftableEquipment } from './domain/craftableEquipment';
 import type { EquipmentSlot } from './domain/models';
-import { materialAvailabilityByRegion } from './data/materialAvailability';
-import { regionLootSample } from './data/regionLootSample';
 import { recommendRoutes } from './domain/routeRecommendations';
 import { RouteRecommendationsPanel } from './components/RouteRecommendationsPanel';
-import { mapRegions } from './data/regionMapPositions';
+import { regionMapPositions } from './data/regionMapPositions';
 import { toggleRouteRegion } from './domain/activeRoute';
 import { changeCharacterSelection, changeWeaponSelection, emptySelectionState, resetEquipmentSelection, resetSurvivorSelection } from './domain/selectionState';
 
-const validRegionIds = new Set(regionLootSample.map((region) => region.id));
+const emptyAvailability = new Map<string, ReadonlySet<string>>();
 
 export default function App() {
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalog, setCatalog] = useState<GameData | null>(null);
   const [selection, setSelection] = useState(emptySelectionState);
   const { characterId: selectedCharacterId, weaponTypeId: selectedWeaponTypeId, equipment: selectedEpicEquipment } = selection;
   const [activeRoute, setActiveRoute] = useState<string[]>([]);
@@ -35,7 +32,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    catalogRepository.loadCatalog().then((loaded) => {
+    localSnapshotProvider.loadGameData().then((loaded) => {
       if (!active) return;
       setCatalog(loaded);
     }).catch((cause: unknown) => {
@@ -45,18 +42,20 @@ export default function App() {
   }, []);
 
   const { materials, materialError } = useMemo(() => {
+    if (!catalog) return { materials: [] as ReturnType<typeof acquisitionForBasicMaterialWithData>[], materialError: '' };
     try {
-      return { materials: calculateSelectedEquipmentMaterials(selectedEpicEquipment, selectedWeaponTypeId)
-        .basicMaterials.map(acquisitionForBasicMaterial), materialError: '' };
+      return { materials: calculateSelectedEquipmentMaterials(selectedEpicEquipment, selectedWeaponTypeId, catalog)
+        .basicMaterials.map((material) => acquisitionForBasicMaterialWithData(material, catalog)), materialError: '' };
     } catch (cause) {
-      return { materials: [] as ReturnType<typeof acquisitionForBasicMaterial>[],
+      return { materials: [] as ReturnType<typeof acquisitionForBasicMaterialWithData>[],
         materialError: cause instanceof Error ? cause.message : '알 수 없는 계산 오류' };
     }
-  }, [selectedEpicEquipment, selectedWeaponTypeId]);
+  }, [catalog, selectedEpicEquipment, selectedWeaponTypeId]);
+  const availability = catalog?.materialAvailability ?? emptyAvailability;
   const routeRegionIds = activeRoute.length > 0 ? activeRoute : null;
   const materialPlan = useMemo(() => reconcileMaterialPlan(
-    { routeRegionIds, droneQuantities }, materials, materialAvailabilityByRegion,
-  ), [routeRegionIds, droneQuantities, materials]);
+    { routeRegionIds, droneQuantities }, materials, availability,
+  ), [routeRegionIds, droneQuantities, materials, availability]);
   useEffect(() => {
     if (JSON.stringify(droneQuantities) !== JSON.stringify(materialPlan.droneQuantities)) {
       setDroneQuantities(materialPlan.droneQuantities);
@@ -64,8 +63,8 @@ export default function App() {
   }, [droneQuantities, materialPlan]);
 
   const craftable = useMemo(() => findCraftableEquipment(
-    activeRoute, selectedWeaponTypeId, materialAvailabilityByRegion,
-  ), [activeRoute, selectedWeaponTypeId]);
+    activeRoute, selectedWeaponTypeId, availability, catalog ?? undefined,
+  ), [activeRoute, selectedWeaponTypeId, availability, catalog]);
 
   if (error) return <main className="app-shell"><p role="alert" className="error">{error}</p></main>;
   if (!catalog) return <main className="app-shell"><p>시연 데이터를 불러오는 중…</p></main>;
@@ -73,14 +72,14 @@ export default function App() {
   const character = catalog.characters.find((entry) => entry.id === selectedCharacterId);
   if (selectedCharacterId && !character) return <main className="app-shell"><p role="alert" className="error">실험체를 찾을 수 없습니다.</p></main>;
 
-  const selectedType = weaponTypes.find((type) => type.id === selectedWeaponTypeId);
-  const materialTables = deriveMaterialTables(materials, materialPlan, materialAvailabilityByRegion);
+  const selectedType = catalog.weaponTypes.find((type) => type.id === selectedWeaponTypeId);
+  const materialTables = deriveMaterialTables(materials, materialPlan, availability);
   const hasSelection = Object.values(selectedEpicEquipment).some(Boolean);
   let routeError = materialError;
   let recommendations: ReturnType<typeof recommendRoutes> = [];
   if (hasSelection && !routeError) {
     try {
-      recommendations = recommendRoutes(materials, regionLootSample, materialAvailabilityByRegion, 20, includeDroneRoutes);
+      recommendations = recommendRoutes(materials, catalog.regions, availability, 20, includeDroneRoutes);
     } catch (cause) {
       routeError = cause instanceof Error ? cause.message : '알 수 없는 추천 오류';
     }
@@ -92,7 +91,8 @@ export default function App() {
   }
 
   function selectWeaponType(weaponTypeId: WeaponTypeId | null) {
-    if (weaponTypeId !== null && !character?.supportedWeaponTypes.includes(weaponTypeId)) return;
+    if (weaponTypeId !== null && (!catalog?.weaponTypes.some((type) => type.id === weaponTypeId) ||
+      !character?.supportedWeaponTypes.includes(weaponTypeId))) return;
     setSelection((current) => changeWeaponSelection(current, weaponTypeId));
   }
 
@@ -100,21 +100,22 @@ export default function App() {
     setActiveRoute(nextRoute);
     setDroneQuantities((current) => setMaterialPlanRoute(
       { routeRegionIds, droneQuantities: current }, nextRoute.length > 0 ? nextRoute : null,
-      materials, materialAvailabilityByRegion,
+      materials, availability,
     ).droneQuantities);
   }
 
   function selectCraftable(slot: EquipmentSlot, itemId: string | null) {
-    const nextEquipment = selectEpicEquipment(selectedEpicEquipment, slot, itemId, selectedWeaponTypeId, equipmentCatalog);
+    if (!catalog) return;
+    const nextEquipment = selectEpicEquipment(selectedEpicEquipment, slot, itemId, selectedWeaponTypeId, catalog.equipment);
     setSelection((current) => ({ ...current, equipment: nextEquipment }));
     if (!itemId) return;
     const candidate = [...craftable[slot].oneDrone].find((entry) => entry.item.id === itemId);
     if (!candidate?.droneMaterial) return;
-    const combined = calculateSelectedEquipmentMaterials(nextEquipment, selectedWeaponTypeId)
-      .basicMaterials.map(acquisitionForBasicMaterial);
+    const combined = calculateSelectedEquipmentMaterials(nextEquipment, selectedWeaponTypeId, catalog)
+      .basicMaterials.map((material) => acquisitionForBasicMaterialWithData(material, catalog));
     setDroneQuantities((current) => designateCandidateDroneMaterial(
       { routeRegionIds, droneQuantities: current }, candidate.droneMaterial!.itemId,
-      combined, materialAvailabilityByRegion,
+      combined, availability,
     ).droneQuantities);
   }
 
@@ -145,11 +146,11 @@ export default function App() {
           </section>
 
           <EquipmentSelectionPanel
-            equipment={equipmentCatalog}
+            equipment={catalog.equipment}
             weaponTypeId={selectedWeaponTypeId}
             selection={selectedEpicEquipment}
             onChange={(slot, itemId) => setSelection((current) => ({ ...current, equipment:
-              selectEpicEquipment(current.equipment, slot, itemId, current.weaponTypeId, equipmentCatalog) }))}
+              selectEpicEquipment(current.equipment, slot, itemId, current.weaponTypeId, catalog.equipment) }))}
             onReset={() => setSelection((current) => resetEquipmentSelection(current))}
           />
 
@@ -159,9 +160,9 @@ export default function App() {
         </div>
 
         <div className="workspace-column">
-          <LumiaMapPanel regions={mapRegions} activeRoute={activeRoute} onResetRoute={() => updateRoute([])}
-            onToggleRegion={(regionId) => updateRoute(toggleRouteRegion(activeRoute, regionId, validRegionIds))}>
-            <CraftableEquipmentPanel candidates={craftable} equipment={equipmentCatalog}
+          <LumiaMapPanel regions={catalog.regions.map((region) => ({ ...region, ...regionMapPositions[region.id] }))} activeRoute={activeRoute} onResetRoute={() => updateRoute([])}
+            onToggleRegion={(regionId) => updateRoute(toggleRouteRegion(activeRoute, regionId, new Set(catalog.regions.map((region) => region.id))))}>
+            <CraftableEquipmentPanel candidates={craftable} equipment={catalog.equipment}
               selection={selectedEpicEquipment} weaponTypeId={selectedWeaponTypeId} hasRoute={activeRoute.length > 0}
               droneQuantities={materialPlan.droneQuantities}
               onChange={selectCraftable} onReset={() => setSelection((current) => resetEquipmentSelection(current))} />
@@ -171,7 +172,7 @@ export default function App() {
             tables={materialTables}
             hasSelection={hasSelection}
             onAdjustDrone={(itemId, delta) => setDroneQuantities((current) => adjustDroneQuantityInMaterialPlan(
-              { routeRegionIds, droneQuantities: current }, itemId, delta, materials, materialAvailabilityByRegion,
+              { routeRegionIds, droneQuantities: current }, itemId, delta, materials, availability,
             ).droneQuantities)}
             error={materialError}
           />
@@ -179,7 +180,7 @@ export default function App() {
           {activeRoute.length > 0 && materialTables.missing.length > 0 &&
             <p className="route-shortfall-note">현재 경로에 없는 재료는 부족으로 표시됩니다. 재료를 우클릭해 드론 배송을 지정할 수 있습니다.</p>}
 
-          <RouteRecommendationsPanel recommendations={recommendations} regions={regionLootSample}
+          <RouteRecommendationsPanel recommendations={recommendations} regions={catalog.regions}
             hasSelection={hasSelection} activeRoute={activeRoute} includeDroneRoutes={includeDroneRoutes}
             onIncludeDroneRoutesChange={setIncludeDroneRoutes} onSelectRoute={updateRoute} error={routeError} />
         </div>

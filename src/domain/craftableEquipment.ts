@@ -1,6 +1,6 @@
-import { acquisitionForBasicMaterial, calculateSelectedEquipmentMaterials } from '../data/craftingRequirements';
-import { equipmentCatalog } from '../data/equipmentCatalog';
-import type { Equipment, EquipmentSlot } from './models';
+import { acquisitionForBasicMaterialWithData, calculateSelectedEquipmentMaterials } from '../data/craftingRequirements';
+import { localSnapshot } from '../data/localSnapshot';
+import type { Equipment, EquipmentSlot, GameData } from './models';
 import type { WeaponTypeId } from './weaponTypes';
 import { emptyEpicEquipmentSelection, equipmentSlots, epicEquipmentOptions } from './equipmentSelection';
 import { deriveMaterialTables, droneDesignationBlockReason, type MaterialAvailability, type PlanMaterial } from './materialPlan';
@@ -30,6 +30,7 @@ export function classifyCandidateMaterials(materials: readonly PlanMaterial[], r
 export function findCraftableEquipment(
   routeRegionIds: readonly string[], weaponTypeId: WeaponTypeId | null,
   availability: MaterialAvailability,
+  data: GameData = localSnapshot,
 ): CraftableCandidates {
   const result: CraftableCandidates = {
     weapon: { direct: [], oneDrone: [] }, chest: { direct: [], oneDrone: [] },
@@ -37,11 +38,11 @@ export function findCraftableEquipment(
   };
   if (routeRegionIds.length === 0) return result;
   for (const slot of equipmentSlots) {
-    for (const item of epicEquipmentOptions(equipmentCatalog, slot, weaponTypeId)) {
+    for (const item of epicEquipmentOptions(data.equipment, slot, weaponTypeId)) {
       try {
         const selection = { ...emptyEpicEquipmentSelection(), [slot]: item.id };
-        const materials = calculateSelectedEquipmentMaterials(selection, weaponTypeId)
-          .basicMaterials.map(acquisitionForBasicMaterial);
+        const materials = calculateSelectedEquipmentMaterials(selection, weaponTypeId, data)
+          .basicMaterials.map((material) => acquisitionForBasicMaterialWithData(material, data));
         const classified = classifyCandidateMaterials(materials, routeRegionIds, availability);
         if (classified.kind === 'direct') result[slot].direct.push({ item, droneMaterial: null });
         else if (classified.kind === 'oneDrone') result[slot].oneDrone.push({ item, droneMaterial: classified.droneMaterial });

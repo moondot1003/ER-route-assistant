@@ -17,12 +17,11 @@ export function MaterialIcon({ material, status, requiredCalls, plannedUnits, on
   const label = `${material.name} ${material.quantity}개 · ${acquisitionLabel[material.acquisition]} · ${statusLabel[status]}`;
   const detail = status === 'drone' && requiredCalls !== undefined && plannedUnits !== undefined
     ? ` · 드론 지정 ${material.quantity}개, 호출당 ${material.droneUnitsPerCall}개, 드론 ${requiredCalls}회, 획득 예정 ${plannedUnits}개` : '';
-  const unavailable = status === 'included' ? '경로에서 직접 획득 가능하여 드론 지정 불가'
-    : droneDesignationBlockReason(material);
+  const unavailable = droneDesignationBlockReason(material);
   const tooltip = label + detail + (unavailable ? ` · ${unavailable}` : ' · 우클릭으로 드론 지정/취소');
   return <li className={`material-icon material-icon--${status}`} title={tooltip} aria-label={tooltip}
     onContextMenu={(event) => { event.preventDefault(); onAdjustDrone(material.itemId, status === 'drone' ? -1 : 1); }}>
-    <span className="material-icon-mark" aria-hidden="true">{Array.from(material.name).slice(0, 2).join('')}</span>
-    {material.quantity > 1 && <span className="material-icon-quantity" aria-hidden="true">×{material.quantity}</span>}
+    <span className="material-icon-mark" aria-hidden="true">{material.name}</span>
+    <span className="material-icon-quantity" aria-hidden="true">×{material.quantity}</span>
   </li>;
 }

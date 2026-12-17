@@ -41,7 +41,9 @@ describe('material plan tables', () => {
     expect(deriveMaterialTables([rubber], reduced, availability)).toMatchObject({
       missing: [{ quantity: 1 }], drone: [{ quantity: 1 }],
     });
-    expect(adjust(reduced, 'rubber', -1, [rubber]).droneQuantities).toEqual({});
+    const cancelled = adjust(reduced, 'rubber', -1, [rubber]);
+    expect(cancelled.droneQuantities).toEqual({});
+    expect(deriveMaterialTables([rubber], cancelled, availability)).toMatchObject({ missing: [{ quantity: 2 }], drone: [] });
   });
 
   it('uses drone bundle size for calls but keeps designated units separate from overdelivery', () => {
@@ -56,12 +58,29 @@ describe('material plan tables', () => {
     expect(deriveMaterialTables([scrap], three, availability).drone[0]).toMatchObject({ quantity: 3, requiredCalls: 2 });
   });
 
-  it('clears drone designation when a route includes the material and never restores it', () => {
+  it('keeps a manual drone designation when a route includes the material', () => {
     const designated = adjust({ routeRegionIds: ['one'], droneQuantities: {} }, 'flower', 1, [flower]);
     const included = setMaterialPlanRoute(designated, ['one', 'two'], [flower], availability);
-    expect(included.droneQuantities).toEqual({});
+    expect(included.droneQuantities).toEqual({ flower: 1 });
     const missing = setMaterialPlanRoute(included, ['one'], [flower], availability);
-    expect(deriveMaterialTables([flower], missing, availability).missing).toEqual([flower]);
+    expect(deriveMaterialTables([flower], missing, availability).drone).toHaveLength(1);
+  });
+
+  it('splits route-available rubber between pickup and manual drone without duplicate demand', () => {
+    const reachable = new Map([['route', new Set(['rubber'])]]);
+    const initial = { routeRegionIds: ['route'], droneQuantities: {} };
+    const one = adjustDroneQuantityInMaterialPlan(initial, 'rubber', 1, [rubber], reachable);
+    expect(one.droneQuantities).toEqual({ rubber: 1 });
+    expect(deriveMaterialTables([rubber], one, reachable)).toMatchObject({
+      included: [{ quantity: 1 }], missing: [], drone: [{ quantity: 1, requiredCalls: 1 }],
+    });
+    const two = adjustDroneQuantityInMaterialPlan(one, 'rubber', 1, [rubber], reachable);
+    expect(deriveMaterialTables([rubber], two, reachable)).toMatchObject({ included: [], drone: [{ quantity: 2 }] });
+    expect(adjustDroneQuantityInMaterialPlan(two, 'rubber', 1, [rubber], reachable).droneQuantities).toEqual({ rubber: 2 });
+    const reduced = adjustDroneQuantityInMaterialPlan(two, 'rubber', -1, [rubber], reachable);
+    expect(deriveMaterialTables([rubber], reduced, reachable)).toMatchObject({ included: [{ quantity: 1 }], drone: [{ quantity: 1 }] });
+    const cancelled = adjustDroneQuantityInMaterialPlan(reduced, 'rubber', -1, [rubber], reachable);
+    expect(deriveMaterialTables([rubber], cancelled, reachable)).toMatchObject({ included: [{ quantity: 2 }], drone: [] });
   });
 
   it('keeps valid drone choices on route reset and prunes reduced or removed demand', () => {
@@ -79,14 +98,14 @@ describe('material plan tables', () => {
     expect(adjust(cancelled, 'flower', 1, [flower]).droneQuantities).toEqual({ flower: 1 });
   });
 
-  it('blocks included, non-drone, and unknown-quantity materials', () => {
+  it('blocks non-drone and unknown-quantity materials', () => {
     const unavailable = { ...flower, itemId: 'blocked', droneAvailable: false };
     const unknown = { ...flower, itemId: 'unknown', droneUnitsPerCall: null };
     expect(droneDesignationBlockReason(unavailable)).toMatch(/불가능/);
     expect(droneDesignationBlockReason(unknown)).toMatch(/확인되지/);
     expect(adjust(emptyMaterialPlan(), 'blocked', 1, [unavailable]).droneQuantities).toEqual({});
     expect(adjust(emptyMaterialPlan(), 'unknown', 1, [unknown]).droneQuantities).toEqual({});
-    expect(adjust({ routeRegionIds: ['one'], droneQuantities: {} }, 'branch', 1, [branch]).droneQuantities).toEqual({});
+    expect(adjust({ routeRegionIds: ['one'], droneQuantities: {} }, 'branch', 1, [branch]).droneQuantities).toEqual({ branch: 1 });
   });
 
   it('auto-designates the final combined shortage and retains other manual quantities', () => {
