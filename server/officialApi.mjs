@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { normalizeWeaponRoutePage, findWeaponRouteById } from './weaponRoutes.mjs';
 
 const ORIGIN = 'https://open-api.bser.io';
-const TABLES = ['Character', 'CharacterMastery', 'ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable', 'Area', 'NearByArea', 'ItemSpawn', 'NaviCollectAndHunt', 'Trait', 'TacticalSkillSetGroup'];
+const TABLES = ['Character', 'CharacterLevelUpStat', 'CharacterMastery', 'MasteryStat', 'WeaponTypeInfo', 'ItemWeapon', 'ItemArmor', 'ItemMisc', 'ItemSpecial', 'ItemConsumable', 'Area', 'NearByArea', 'ItemSpawn', 'NaviCollectAndHunt', 'Trait', 'TacticalSkillSetGroup'];
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class ApiError extends Error {
@@ -90,11 +90,32 @@ export function projectOfficialData(tables, localizationText) {
   }
   if (!l10n.size) throw new ApiError('invalid-localization');
   const mastery = new Map(tables.CharacterMastery.map((row) => [row.code, row]));
+  const growth = new Map(tables.CharacterLevelUpStat.map((row) => [row.code, row]));
+  const characterStatKeys = ['attackPower', 'defense', 'maxHp', 'hpRegen', 'attackSpeed', 'attackSpeedRatio',
+    'attackSpeedLimit', 'attackSpeedMin', 'moveSpeed', 'skillAmp'];
+  const projectStats = (row) => Object.fromEntries(characterStatKeys
+    .filter((field) => typeof row?.[field] === 'number' && Number.isFinite(row[field]))
+    .map((field) => [field, row[field]]));
+  const masteryBonuses = tables.MasteryStat.filter((row) => numeric(row.characterCode)).map((row) => {
+    const options = [1, 2, 3].map((index) => {
+      const prefix = ['first', 'second', 'third'][index - 1];
+      const values = [1, 2, 3, 4].map((section) => row[`${prefix}OptionSection${section}Value`]);
+      return { name: row[`${prefix}Option`], value: values[0],
+        uniform: values.every((value) => typeof value === 'number' && value === values[0]) };
+    }).filter((option) => option.name && option.name !== 'None');
+    return { characterCode: row.characterCode, weaponType: row.type, options,
+      uniformSections: options.length > 0 && options.every((option) => option.uniform) };
+  });
   const characters = tables.Character.map((row) => ({
     code: row.code, name: l10n.get(`Character/Name/${row.code}`),
     resource: typeof row.resource === 'string' ? row.resource : null,
     weapons: [1, 2, 3, 4].map((index) => mastery.get(row.code)?.[`weapon${index}`]).filter((value) => value && value !== 'None'),
+    baseStats: projectStats(row), levelGrowthStats: projectStats(growth.get(row.code)),
+    masteryBonuses: masteryBonuses.filter((entry) => entry.characterCode === row.code),
   }));
+  const weaponTypeInfo = tables.WeaponTypeInfo.filter((row) => typeof row.type === 'string' &&
+    typeof row.attackSpeed === 'number' && Number.isFinite(row.attackSpeed))
+    .map((row) => ({ weaponType: row.type, baseAttackSpeed: row.attackSpeed }));
   const tacticalSkills = tables.TacticalSkillSetGroup.filter((row) => allowedMode(row.modeType) && row.active === true).map((row) => {
     const iconKey = typeof row.icon === 'string' ? row.icon : null;
     const skillGroup = /^VSkillIcon_(\d+)$/.exec(iconKey ?? '')?.[1];
@@ -132,7 +153,8 @@ export function projectOfficialData(tables, localizationText) {
     ingredients: [row.makeMaterial1, row.makeMaterial2].filter((code) => numeric(code) && namedItemCodes.has(code)),
     hasUnresolvedIngredient: [row.makeMaterial1, row.makeMaterial2].some((code) => numeric(code) && !namedItemCodes.has(code)),
     initialCount: numeric(row.initialCount) ? row.initialCount : null,
-    stats: Object.fromEntries(statKeys.filter((key) => typeof row[key] === 'number' && row[key] !== 0).map((key) => [key, row[key]])),
+    stats: Object.fromEntries(statKeys.filter((key) => typeof row[key] === 'number' && Number.isFinite(row[key]))
+      .map((key) => [key, row[key]])),
   }));
   const validItems = new Set(items.map((row) => row.code));
   const areas = tables.Area.filter((row) => row.areaType === 'Lumia' && allowedMode(row.modeType))
@@ -150,7 +172,7 @@ export function projectOfficialData(tables, localizationText) {
   const spawns = tables.ItemSpawn.filter((row) => areaCodes.has(row.areaCode) && validItems.has(row.itemCode))
     .map((row) => ({ areaCode: row.areaCode, itemCode: row.itemCode, group: row.areaSpawnGroup }));
   if (characters.length < 1 || items.length < 1 || areas.length < 1 || spawns.length < 1) throw new ApiError('incomplete-official-data');
-  return { characters, items, areas, adjacentAreas, gatheringAreas, spawns, tacticalSkills, traits,
+  return { characters, weaponTypeInfo, items, areas, adjacentAreas, gatheringAreas, spawns, tacticalSkills, traits,
     unavailableItemNames: itemRows.length - namedItemCodes.size,
     fetchedAt: new Date().toISOString() };
 }

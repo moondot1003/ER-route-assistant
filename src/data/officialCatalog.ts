@@ -8,7 +8,11 @@ import { createIconMetadata } from './iconMetadata';
 import { hasVerifiedHyperloopDeparture } from './localRouteMovement';
 
 export interface OfficialProjection {
-  characters: { code: number; name: string; weapons: string[]; resource?: string | null }[];
+  characters: { code: number; name: string; weapons: string[]; resource?: string | null;
+    baseStats?: Record<string, number>; levelGrowthStats?: Record<string, number>;
+    masteryBonuses?: { weaponType: string; uniformSections: boolean;
+      options: { name: string; value: number; uniform: boolean }[] }[] }[];
+  weaponTypeInfo?: { weaponType: string; baseAttackSpeed: number }[];
   items: { code: number; name: string; kind: string; grade: string; slot: string | null;
     weaponType: string | null; ingredients: number[]; hasUnresolvedIngredient: boolean;
     initialCount?: number | null; stats: Record<string, number> }[];
@@ -89,6 +93,14 @@ export function createOfficialCatalog(raw: OfficialProjection): GameData {
         providedByPassive: true, autoSelect: special.autoSelect, lockedSlot: true,
         countsForCrafting: false, ...(special.variantGroup ? { variantGroup: special.variantGroup,
           variantLabel: special.variantLabel } : {}) } } : {}) }];
+  });
+  const masteryStatNames = {
+    AttackSpeedRatio: 'attackSpeedRatio', SkillAmpRatio: 'skillAmpRatio',
+    IncreaseBasicAttackDamageRatio: 'basicAttackAmpRatio', AttackPower: 'attackPower',
+  } as const;
+  const projectedWeaponTypes = weaponTypes.map((entry) => {
+    const info = raw.weaponTypeInfo?.find((candidate) => weaponType(candidate.weaponType) === entry.id);
+    return { ...entry, ...(info ? { baseAttackSpeed: info.baseAttackSpeed } : {}) };
   });
   const verifiedMaterialRecipes = localSnapshot.recipes.flatMap((recipe) => {
     const resultName = localItemName.get(recipe.resultItemId);
@@ -201,16 +213,28 @@ export function createOfficialCatalog(raw: OfficialProjection): GameData {
     }),
     metadata: { source: 'official-api', snapshotRevision: null, patchVersion: null,
       excludedOfficialItems: raw.unavailableItemNames ?? 0,
-      sources: { characters: 'official API Character, CharacterMastery and Korean l10n',
+      sources: { characters: 'official API Character, CharacterLevelUpStat, CharacterMastery, MasteryStat, WeaponTypeInfo and Korean l10n',
         equipment: 'official API ItemWeapon, ItemArmor and Korean l10n',
         materials: 'official API item tables and Korean l10n', recipes: 'official makeMaterial1/2; equipment output 1 from player-confirmed rule; intermediate output from verified references checked against initialCount where available',
         regions: 'official API Area, NearByArea and ItemSpawn; spawn presence only',
         fieldGathering: raw.gatheringAreas ? 'official NaviCollectAndHunt locations for verified field materials' : 'player-provided rules',
         startingInventory: 'weapon-type starter references matched to live official Common item IDs; shirt and shoes from player reference' }, officialIds },
     characters: raw.characters.map((entry) => ({ id: characterId(entry.code), name: entry.name,
-      supportedWeaponTypes: [...new Set(entry.weapons.map((type) => weaponType(type)).filter((type): type is WeaponTypeId => !!type))] }))
+      supportedWeaponTypes: [...new Set(entry.weapons.map((type) => weaponType(type)).filter((type): type is WeaponTypeId => !!type))],
+      ...(entry.baseStats ? { baseStats: entry.baseStats } : {}),
+      ...(entry.levelGrowthStats ? { levelGrowthStats: entry.levelGrowthStats } : {}),
+      weaponMasteryBonuses: (entry.masteryBonuses ?? []).flatMap((bonus) => {
+        const id = weaponType(bonus.weaponType);
+        if (!id) return [];
+        const recognized = bonus.options.filter((option) => option.name in masteryStatNames);
+        const perLevel = Object.fromEntries(recognized.map((option) =>
+          [masteryStatNames[option.name as keyof typeof masteryStatNames], option.value]));
+        return [{ weaponTypeId: id, perLevel,
+          uniformSections: bonus.uniformSections && recognized.length === bonus.options.length }];
+      }),
+    }))
       .filter((entry) => entry.supportedWeaponTypes.length > 0),
-    weaponTypes, equipment,
+    weaponTypes: projectedWeaponTypes, equipment,
     materials: raw.items.filter((entry) => !['ItemWeapon', 'ItemArmor'].includes(entry.kind))
       .map((entry) => ({ id: itemId(entry.code), name: entry.name, rarity: rarityMap[entry.grade] ?? 'common',
         acquisition: fieldGatheringRules.some((rule) => rule.materialId === itemId(entry.code)) ? 'field' as const

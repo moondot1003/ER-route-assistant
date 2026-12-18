@@ -3,7 +3,13 @@ import { ApiError, createOfficialApi, projectOfficialData } from './officialApi.
 
 function rows() {
   return {
-    Character: [{ code: 1 }], CharacterMastery: [{ code: 1, weapon1: 'OneHandSword' }],
+    Character: [{ code: 1, attackPower: 36, maxHp: 940 }],
+    CharacterLevelUpStat: [{ code: 1, attackPower: 4.7, maxHp: 95 }],
+    CharacterMastery: [{ code: 1, weapon1: 'OneHandSword' }],
+    MasteryStat: [{ characterCode: 1, type: 'OneHandSword', firstOption: 'AttackSpeedRatio',
+      firstOptionSection1Value: 0.027, firstOptionSection2Value: 0.027,
+      firstOptionSection3Value: 0.027, firstOptionSection4Value: 0.027 }],
+    WeaponTypeInfo: [{ type: 'OneHandSword', attackSpeed: 0.63 }],
     ItemWeapon: [{ code: 100, modeType: 0, itemGrade: 'Epic', weaponType: 'OneHandSword', makeMaterial1: 200, makeMaterial2: 0, initialCount: 1, attackPower: 12 }],
     ItemArmor: [{ code: 400, modeType: '4,7', itemGrade: 'Epic' }], ItemMisc: [{ code: 200, modeType: 0, itemGrade: 'Common' }],
     ItemSpecial: [{ code: 300, modeType: '4,7', itemGrade: 'Epic' }], ItemConsumable: [{ code: 500, modeType: '4,7' }],
@@ -37,6 +43,11 @@ describe('official API request scope', () => {
   it('projects current items and excludes another mode without treating dropCount as quantity', () => {
     const projected = projectOfficialData(rows(), localization);
     expect(projected.characters[0]).toMatchObject({ code: 1, name: '재키', weapons: ['OneHandSword'] });
+    expect(projected.characters[0].baseStats).toEqual({ attackPower: 36, maxHp: 940 });
+    expect(projected.characters[0].levelGrowthStats).toEqual({ attackPower: 4.7, maxHp: 95 });
+    expect(projected.characters[0].masteryBonuses[0]).toMatchObject({ weaponType: 'OneHandSword',
+      options: [{ name: 'AttackSpeedRatio', value: 0.027 }], uniformSections: true });
+    expect(projected.weaponTypeInfo).toEqual([{ weaponType: 'OneHandSword', baseAttackSpeed: 0.63 }]);
     expect(projected.items.map((item) => item.code)).toEqual([100, 200]);
     expect(projected.items[0].stats).toEqual({ attackPower: 12 });
     expect(projected.items[0].initialCount).toBe(1);
@@ -56,12 +67,41 @@ describe('official API request scope', () => {
     expect(projected.items.map((item) => item.code)).toEqual([100]);
     expect(projected.items[0].hasUnresolvedIngredient).toBe(true);
   });
+  it('does not treat different mastery section rates as a single per-level value', () => {
+    const data = rows();
+    data.MasteryStat[0].firstOptionSection2Value = 0.04;
+    expect(projectOfficialData(data, localization).characters[0].masteryBonuses[0].uniformSections).toBe(false);
+  });
+  it('does not turn a missing mastery option into a verified zero bonus', () => {
+    const data = rows();
+    data.MasteryStat[0].firstOption = 'None';
+    const bonus = projectOfficialData(data, localization).characters[0].masteryBonuses[0];
+    expect(bonus.options).toEqual([]);
+    expect(bonus.uniformSections).toBe(false);
+  });
+  it('keeps an explicit zero stat distinct from a missing field', () => {
+    const data = rows();
+    data.Character[0].skillAmp = 0;
+    data.Character[0].attackSpeedLimit = 2.5;
+    data.Character[0].attackSpeedMin = 0;
+    data.Character[0].attackSpeedRatio = 0;
+    data.CharacterLevelUpStat[0].skillAmp = 0;
+    data.ItemWeapon[0].maxHp = 0;
+    const projected = projectOfficialData(data, localization);
+    expect(projected.characters[0].baseStats.skillAmp).toBe(0);
+    expect(projected.characters[0].baseStats.attackSpeedLimit).toBe(2.5);
+    expect(projected.characters[0].baseStats.attackSpeedMin).toBe(0);
+    expect(projected.characters[0].baseStats.attackSpeedRatio).toBe(0);
+    expect(projected.characters[0].levelGrowthStats.skillAmp).toBe(0);
+    expect(projected.items[0].stats).toMatchObject({ attackPower: 12, maxHp: 0 });
+    expect('hpRegen' in projected.items[0].stats).toBe(false);
+  });
   it('shares only an active request and sends the key only to the API origin', async () => {
     const { fetchImpl, calls } = mockFetch(rows());
     const client = createOfficialApi({ fetchImpl, readKey: async () => 'private-key', intervalMs: 0 });
     const [first, second] = await Promise.all([client.load(), client.load()]);
     expect(first).toBe(second);
-    expect(calls).toHaveLength(15);
+    expect(calls).toHaveLength(18);
     expect(calls.slice(0, -1).every((call) => call.key === 'private-key')).toBe(true);
     expect(calls.at(-1).key).toBeUndefined();
   });

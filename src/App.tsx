@@ -27,6 +27,8 @@ import { changeCharacterSelection, changeWeaponSelection, emptySelectionState, r
 import { applyCharacterEquipmentRules, resetChangeableEquipment } from './domain/specialEquipment';
 import { addLateEquipmentSet, reconcileLateEquipment, removeLateEquipmentSet, selectLateEquipment,
   selectTacticalSkill, selectTrait, selectTraitGroup } from './domain/buildSelections';
+import { copyBuildSelection } from './domain/lumiBuild';
+import type { SelectionState } from './domain/selectionState';
 
 const emptyAvailability = new Map<string, ReadonlySet<string>>();
 
@@ -34,6 +36,7 @@ export default function App() {
   const [catalog, setCatalog] = useState<GameData | null>(null);
   const [selection, setSelection] = useState(emptySelectionState);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('route-maker');
+  const [lumiInitialSelection, setLumiInitialSelection] = useState<SelectionState | null>(null);
   const { characterId: selectedCharacterId, weaponTypeId: selectedWeaponTypeId, equipment: selectedEpicEquipment } = selection;
   const [activeRoute, setActiveRoute] = useState<string[]>([]);
   const [droneQuantities, setDroneQuantities] = useState<Record<string, number>>({});
@@ -152,9 +155,14 @@ export default function App() {
     ).droneQuantities);
   }
 
+  function changeWorkspaceTab(tab: WorkspaceTab) {
+    if (tab === 'lumi' && lumiInitialSelection === null) setLumiInitialSelection(copyBuildSelection(selection));
+    setActiveTab(tab);
+  }
+
   return (
     <main className="app-shell">
-      <WorkspaceTabs activeTab={activeTab} onChange={setActiveTab} />
+      <WorkspaceTabs activeTab={activeTab} onChange={changeWorkspaceTab} />
 
       <div id="route-maker-panel" role="tabpanel" aria-labelledby="route-maker-tab" hidden={activeTab !== 'route-maker'}>
       <DataStatusNotice data={catalog} usingFallback={usingFallback} />
@@ -234,8 +242,8 @@ export default function App() {
       </div>
 
       <div id="lumi-panel" role="tabpanel" aria-labelledby="lumi-tab" hidden={activeTab !== 'lumi'}>
-        <BuildWithLumiPanel data={catalog} characterId={selectedCharacterId}
-          weaponTypeId={selectedWeaponTypeId} equipment={selectedEpicEquipment} />
+        {lumiInitialSelection && <BuildWithLumiPanel data={catalog} initialSelection={lumiInitialSelection}
+          routeMakerSelection={selection} />}
       </div>
 
       <footer>Eternal Return 및 관련 게임 자산의 권리는 님블뉴런 등 해당 권리자에게 있습니다. 본 앱은 비공식·비상업적 대학 과제이며 공식 제휴·승인 서비스가 아닙니다.</footer>

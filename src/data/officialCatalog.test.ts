@@ -12,6 +12,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { CraftableEquipmentPanel } from '../components/CraftableEquipmentPanel';
 import { EquipmentSelectionPanel } from '../components/EquipmentSelectionPanel';
 import { importOfficialWeaponRoute, type OfficialWeaponRoute } from './weaponRoutes';
+import { calculateLumiStats } from '../domain/lumiStats';
+import { summarizeLumiStats } from '../domain/lumiStatSummary';
 
 const fixture: OfficialProjection = {
   fetchedAt: '2026-01-01T00:00:00.000Z',
@@ -31,6 +33,105 @@ const fixture: OfficialProjection = {
 };
 
 describe('official projection adapter', () => {
+  it('carries a compact Aya build through official IDs into level 5 / mastery 4 calculations', () => {
+    const zeros = { attackPower: 0, attackPowerByLv: 0, defense: 0, defenseByLv: 0, maxHp: 0,
+      maxHpByLv: 0, hpRegen: 0, hpRegenRatio: 0, skillAmp: 0, skillAmpByLevel: 0,
+      skillAmpRatio: 0, attackSpeedRatio: 0, moveSpeed: 0, moveSpeedRatio: 0,
+      criticalStrikeChance: 0, cooldownReduction: 0, penetrationDefense: 0, penetrationDefenseRatio: 0 };
+    const flow: OfficialProjection = { ...fixture,
+      characters: [{ code: 2, name: '아야', weapons: ['AssaultRifle'],
+        baseStats: { attackPower: 40, defense: 51, maxHp: 905, hpRegen: 0.75, attackSpeed: 0.11,
+          moveSpeed: 3.55, skillAmp: 0 },
+        levelGrowthStats: { attackPower: 4.1, defense: 2.3, maxHp: 76, hpRegen: 0.06,
+          attackSpeed: 0, moveSpeed: 0, skillAmp: 0 },
+        masteryBonuses: [{ weaponType: 'AssaultRifle', uniformSections: true,
+          options: [{ name: 'AttackSpeedRatio', value: 0.035, uniform: true },
+            { name: 'IncreaseBasicAttackDamageRatio', value: 0.015, uniform: true }] }] }],
+      weaponTypeInfo: [{ weaponType: 'AssaultRifle', baseAttackSpeed: 0.55 }],
+      items: [...fixture.items,
+        item(117501, '아그니', 'ItemWeapon', 'Epic', 'Weapon', 'AssaultRifle', [], { ...zeros, attackPower: 71, attackSpeedRatio: 0.35 }),
+        item(202405, '광학미채 슈트', 'ItemArmor', 'Epic', 'Chest', null, [], { ...zeros, attackPower: 7,
+          attackPowerByLv: 3, defense: 13, criticalStrikeChance: 0.24 }),
+        item(201421, '여우 가면', 'ItemArmor', 'Epic', 'Head', null, [], { ...zeros, attackPower: 10,
+          attackSpeedRatio: 0.32, criticalStrikeChance: 0.28 }),
+        item(203415, '미닛맨의 표식', 'ItemArmor', 'Epic', 'Arm', null, [], { ...zeros, attackPower: 24,
+          attackSpeedRatio: 0.18, criticalStrikeChance: 0.24 }),
+        item(204418, '글레디에이터', 'ItemArmor', 'Epic', 'Leg', null, [], { ...zeros,
+          attackSpeedRatio: 0.16, criticalStrikeChance: 0.25, moveSpeed: 0.22 }),
+        item(201410, '황실 부르고넷', 'ItemArmor', 'Epic', 'Head', null, [], { ...zeros,
+          moveSpeedRatio: 0.02 }),
+      ] };
+    const data = createOfficialCatalog(flow);
+    const selected = { weapon: 'official:item:117501', chest: 'official:item:202405',
+      head: 'official:item:201421', arm: 'official:item:203415', leg: 'official:item:204418' };
+    const lines = calculateLumiStats(data, 'official:character:2', 'assault-rifle', selected, 5, 4);
+    const displayed = new Map(summarizeLumiStats(lines).map((row) => [row.key,
+      row.tokens.map((part) => part.text).join('')]));
+    expect(data.characters[0].weaponMasteryBonuses?.[0].perLevel).toEqual({
+      attackSpeedRatio: 0.035, basicAttackAmpRatio: 0.015,
+    });
+    expect(lines.find((line) => line.key === 'attackSpeed')?.parts.find((part) => part.label === '무기 숙련도 증가')?.value)
+      .toBeCloseTo(14);
+    expect(lines.find((line) => line.key === 'basicAttackAmpRatio')?.knownSum).toBeCloseTo(6);
+    for (const [level, speed, basic] of [[1, 3.5, 1.5], [4, 14, 6], [20, 70, 30]]) {
+      const atLevel = calculateLumiStats(data, 'official:character:2', 'assault-rifle', selected, 5, level);
+      expect(atLevel.find((line) => line.key === 'attackSpeed')?.parts.find((part) => part.label === '무기 숙련도 증가')?.value)
+        .toBeCloseTo(speed);
+      expect(atLevel.find((line) => line.key === 'basicAttackAmpRatio')?.knownSum).toBeCloseTo(basic);
+    }
+    expect(displayed.get('maxHp')).toBe('1,209');
+    expect(displayed.get('hpRegen')).toBe('0.99');
+    expect(displayed.get('defense')).toBe('73.2');
+    expect(displayed.get('attackPower')).toBe('183.4');
+    expect(displayed.get('skillAmp')).toBe('0');
+    expect(displayed.get('criticalStrikeChance')).toBe('101%');
+    expect(displayed.get('moveSpeed')).toBe('3.77');
+    const ratioHead = { ...selected, head: 'official:item:201410' };
+    const ratioStats = calculateLumiStats(data, 'official:character:2', 'assault-rifle', ratioHead, 5, 4);
+    expect(ratioStats.find((line) => line.key === 'attackSpeed')?.parts.find((part) => part.label === '무기 숙련도 증가')?.value)
+      .toBeCloseTo(14);
+    expect(data.equipment.find((entry) => entry.id === ratioHead.head)?.numericStats?.moveSpeedRatio).toBe(0.02);
+    expect(ratioStats.find((entry) => entry.key === 'moveSpeedRatio')?.knownSum).toBe(2);
+    const ratioMove = summarizeLumiStats(ratioStats, lines).find((entry) => entry.key === 'moveSpeed');
+    expect(ratioMove?.tokens).toEqual([{ text: '3.85', delta: '+0.08', direction: 'up' }]);
+    expect(displayed.get('cooldownReduction')).toBe('0 (0%)');
+    expect(displayed.get('attackSpeed')).toBe('계산 확인 필요');
+  });
+  it('keeps Nadine bow mastery skill amplification separate from flat skill amp at levels 1, 4, and 20', () => {
+    const projection: OfficialProjection = { ...fixture,
+      characters: [{ code: 6, name: '나딘', weapons: ['Bow'], baseStats: { skillAmp: 0 },
+        levelGrowthStats: { skillAmp: 0 }, masteryBonuses: [{ weaponType: 'Bow', uniformSections: true,
+          options: [{ name: 'AttackSpeedRatio', value: 0.04, uniform: true },
+            { name: 'SkillAmpRatio', value: 0.046, uniform: true }] }] }],
+      weaponTypeInfo: [{ weaponType: 'Bow', baseAttackSpeed: 0.6 }],
+    };
+    const data = createOfficialCatalog(projection);
+    const equipment = emptyEpicEquipmentSelection();
+    expect(data.characters[0].weaponMasteryBonuses?.[0]).toMatchObject({ weaponTypeId: 'bow',
+      perLevel: { attackSpeedRatio: 0.04, skillAmpRatio: 0.046 } });
+    for (const [level, speed, amp] of [[1, 4, 4.6], [4, 16, 18.4], [20, 80, 92]]) {
+      const lines = calculateLumiStats(data, 'official:character:6', 'bow', equipment, 5, level);
+      expect(lines.find((line) => line.key === 'attackSpeed')?.parts.find((part) => part.label === '무기 숙련도 증가')?.value)
+        .toBeCloseTo(speed);
+      expect(lines.find((line) => line.key === 'skillAmpMasteryRatio')?.knownSum).toBeCloseTo(amp);
+      expect(summarizeLumiStats(lines).find((row) => row.key === 'skillAmp')?.tokens).toEqual([{ text: '0' }]);
+    }
+  });
+  it('links base, growth, weapon-type speed, and per-character mastery to official IDs', () => {
+    const withStats: OfficialProjection = { ...fixture,
+      characters: [{ ...fixture.characters[0], baseStats: { attackPower: 36 },
+        levelGrowthStats: { attackPower: 4.7 }, masteryBonuses: [{ weaponType: 'OneHandSword',
+          uniformSections: true, options: [{ name: 'AttackSpeedRatio', value: 0.027, uniform: true },
+            { name: 'IncreaseBasicAttackDamageRatio', value: 0.013, uniform: true }] }] }],
+      weaponTypeInfo: [{ weaponType: 'OneHandSword', baseAttackSpeed: 0.63 }],
+    };
+    const data = createOfficialCatalog(withStats);
+    expect(data.characters[0]).toMatchObject({ id: 'official:character:1',
+      baseStats: { attackPower: 36 }, levelGrowthStats: { attackPower: 4.7 },
+      weaponMasteryBonuses: [{ weaponTypeId: 'dagger', uniformSections: true,
+        perLevel: { attackSpeedRatio: 0.027, basicAttackAmpRatio: 0.013 } }] });
+    expect(data.weaponTypes.find((type) => type.id === 'dagger')?.baseAttackSpeed).toBe(0.63);
+  });
   it('does not turn the Alley API flag into an unverified direct hyperloop departure', () => {
     const movementFixture: OfficialProjection = { ...fixture, areas: [...fixture.areas,
       { code: 70, name: '골목길', apiName: 'Alley', hasHyperloop: true },

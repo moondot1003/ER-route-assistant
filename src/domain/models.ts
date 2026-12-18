@@ -10,6 +10,16 @@ export interface Character {
   id: string;
   name: string;
   supportedWeaponTypes: WeaponTypeId[];
+  baseStats?: Readonly<Record<string, number>>;
+  levelGrowthStats?: Readonly<Record<string, number>>;
+  weaponMasteryBonuses?: readonly WeaponMasteryBonus[];
+}
+
+export interface WeaponMasteryBonus {
+  weaponTypeId: WeaponTypeId;
+  perLevel: Readonly<Partial<Record<'attackSpeedRatio' | 'skillAmpRatio' | 'basicAttackAmpRatio' | 'attackPower', number>>>;
+  /** A changing section rate cannot be projected without verified level boundaries. */
+  uniformSections: boolean;
 }
 
 export interface TacticalSkill { id: number; name: string }
@@ -149,7 +159,7 @@ export interface GameData {
     };
   };
   characters: readonly Character[];
-  weaponTypes: readonly { id: WeaponTypeId; en: string; ko: string }[];
+  weaponTypes: readonly { id: WeaponTypeId; en: string; ko: string; baseAttackSpeed?: number }[];
   equipment: readonly Equipment[];
   materials: readonly { id: string; name: string; rarity: Rarity; acquisition: 'container' | 'field' | 'unspecified' }[];
   items: readonly { id: string; name: string; rarity: Rarity; isBasicMaterial?: boolean }[];

@@ -3,16 +3,38 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError, createOfficialApi } from './officialApi.mjs';
+import { createLumiAgent, LumiError } from './lumiAgent.mjs';
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const distRoot = resolve(projectRoot, 'dist');
 const api = createOfficialApi();
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export function createAppServer({ officialApi = api, staticRoot = distRoot } = {}) {
+async function readJsonBody(request) {
+  let body = '';
+  for await (const chunk of request) {
+    body += chunk;
+    if (body.length > 16000) throw new LumiError('chat-request-too-large', 413);
+  }
+  try { return JSON.parse(body); } catch { throw new LumiError('invalid-chat-request'); }
+}
+
+export function createAppServer({ officialApi = api, staticRoot = distRoot, lumiAgent = createLumiAgent() } = {}) {
   return createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    if (request.url === '/api/lumi/chat' && request.method === 'POST') {
+      try {
+        const input = await readJsonBody(request);
+        const result = input.requestId === undefined ? await lumiAgent.start(input) : await lumiAgent.continue(input);
+        response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        response.end(JSON.stringify(result));
+      } catch (error) {
+        response.writeHead(error instanceof LumiError ? error.status : 502, { 'Content-Type': 'application/json; charset=utf-8' });
+        response.end(JSON.stringify({ error: error instanceof LumiError ? error.kind : 'gemini-unavailable' }));
+      }
+      return;
+    }
     if (request.url === '/api/game-data' && request.method === 'GET') {
       try {
         const data = await officialApi.load();
