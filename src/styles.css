@@ -13,6 +13,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; min-width: 320px; }
 button, select { font: inherit; }
 
@@ -29,9 +30,19 @@ button, select { font: inherit; }
   background: #141e29;
 }
 
-.brand { display: flex; align-items: center; gap: 11px; margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .01em; }
-.brand-mark { display: inline-grid; place-items: center; width: 31px; height: 31px; color: #12232a; background: #a6ddd3; border-radius: 7px; font-size: 13px; font-weight: 900; }
-.hero-subtitle { margin: 7px 0 0 42px; color: #c6d4df; font-size: 13px; }
+.workspace-title { margin: 0; color: #e8edf4; font-size: clamp(17px, 2.6vw, 24px); letter-spacing: -.035em; line-height: 1.35; overflow-wrap: anywhere; }
+.workspace-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.workspace-tab { min-width: 0; min-height: 46px; padding: 10px 12px; border: 1px solid #394b5a; border-radius: 8px; background: #192633; color: #c6d4df; font-size: 14px; font-weight: 700; cursor: pointer; white-space: normal; }
+.workspace-tab:hover { border-color: #a6ddd3; color: #f5f8fb; }
+.workspace-tab:focus-visible { outline: 2px solid #a6ddd3; outline-offset: 2px; }
+.workspace-tab--active { border-color: #a6ddd3; background: #1c4145; color: #f5f8fb; }
+.lumi-build-panel { max-width: 700px; margin-top: 16px; }
+.lumi-build-panel h3 { margin: 22px 0 10px; color: #a6ddd3; font-size: 13px; }
+.lumi-build-summary, .lumi-equipment-summary { display: grid; gap: 8px; margin: 16px 0 0; }
+.lumi-build-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lumi-build-summary > div, .lumi-equipment-summary > div { display: grid; grid-template-columns: minmax(70px, .45fr) minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid #394b5a; border-radius: 8px; background: #192633; }
+.lumi-build-summary dt, .lumi-equipment-summary dt { color: #9aafc0; font-size: 12px; }
+.lumi-build-summary dd, .lumi-equipment-summary dd { min-width: 0; margin: 0; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
 .eyebrow { color: #a7dcd4; font-size: 11px; font-weight: 800; letter-spacing: .18em; }
 
 .data-status { margin: 12px 0 0; color: #a6ddd3; font-size: 12px; }
@@ -169,6 +180,8 @@ footer { margin-top: 25px; color: #8696a8; font-size: 12px; text-align: center; 
 }
 
 @media (max-width: 500px) {
+  .workspace-tab { padding: 9px 7px; font-size: 12px; }
+  .lumi-build-summary { grid-template-columns: 1fr; }
   .form-grid, .trait-fields, .late-equipment-fields { grid-template-columns: 1fr; }
   .equipment-selection-card { grid-template-columns: minmax(0, 1fr) minmax(85px, .45fr); }
   .route-row { grid-template-columns: 20px minmax(0, 1fr); }

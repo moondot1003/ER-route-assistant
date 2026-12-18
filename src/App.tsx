@@ -14,6 +14,8 @@ import { TacticalSkillSelector } from './components/TacticalSkillSelector';
 import { TraitSelectionPanel } from './components/TraitSelectionPanel';
 import { LateEquipmentPanel } from './components/LateEquipmentPanel';
 import { DataStatusNotice } from './components/DataStatusNotice';
+import { WorkspaceTabs, type WorkspaceTab } from './components/WorkspaceTabs';
+import { BuildWithLumiPanel } from './components/BuildWithLumiPanel';
 import { adjustDroneQuantityInMaterialPlan, deriveMaterialTables, designateCandidateDroneMaterial, reconcileMaterialPlan, setMaterialPlanRoute } from './domain/materialPlan';
 import { findCraftableEquipment } from './domain/craftableEquipment';
 import type { EquipmentSlot } from './domain/models';
@@ -31,6 +33,7 @@ const emptyAvailability = new Map<string, ReadonlySet<string>>();
 export default function App() {
   const [catalog, setCatalog] = useState<GameData | null>(null);
   const [selection, setSelection] = useState(emptySelectionState);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('route-maker');
   const { characterId: selectedCharacterId, weaponTypeId: selectedWeaponTypeId, equipment: selectedEpicEquipment } = selection;
   const [activeRoute, setActiveRoute] = useState<string[]>([]);
   const [droneQuantities, setDroneQuantities] = useState<Record<string, number>>({});
@@ -151,11 +154,9 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className="hero">
-        <h1 className="brand"><span className="brand-mark">ER</span><span>ER-route-assistant</span></h1>
-        <p className="hero-subtitle">아글라이아 연구노트 · 이터널 리턴 루트 메이커</p>
-      </header>
+      <WorkspaceTabs activeTab={activeTab} onChange={setActiveTab} />
 
+      <div id="route-maker-panel" role="tabpanel" aria-labelledby="route-maker-tab" hidden={activeTab !== 'route-maker'}>
       <DataStatusNotice data={catalog} usingFallback={usingFallback} />
 
       <div className="workspace-grid">
@@ -229,6 +230,12 @@ export default function App() {
             hasSelection={hasSelection} activeRoute={activeRoute} includeDroneRoutes={includeDroneRoutes}
             onIncludeDroneRoutesChange={setIncludeDroneRoutes} onSelectRoute={updateRoute} error={routeError} />
         </div>
+      </div>
+      </div>
+
+      <div id="lumi-panel" role="tabpanel" aria-labelledby="lumi-tab" hidden={activeTab !== 'lumi'}>
+        <BuildWithLumiPanel data={catalog} characterId={selectedCharacterId}
+          weaponTypeId={selectedWeaponTypeId} equipment={selectedEpicEquipment} />
       </div>
 
       <footer>Eternal Return 및 관련 게임 자산의 권리는 님블뉴런 등 해당 권리자에게 있습니다. 본 앱은 비공식·비상업적 대학 과제이며 공식 제휴·승인 서비스가 아닙니다.</footer>
