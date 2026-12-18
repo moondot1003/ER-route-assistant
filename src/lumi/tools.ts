@@ -1,5 +1,5 @@
 import { acquisitionForBasicMaterialWithData, calculateSelectedEquipmentMaterials } from '../data/craftingRequirements';
-import { epicEquipmentOptions, equipmentSlots } from '../domain/equipmentSelection';
+import { epicEquipmentOptions, equipmentSlotLabels, equipmentSlots } from '../domain/equipmentSelection';
 import { lateEquipmentOptions } from '../domain/buildSelections';
 import { previewLumiEquipment, type LumiDraft } from '../domain/lumiBuild';
 import { calculateLumiStats } from '../domain/lumiStats';
@@ -14,7 +14,11 @@ export interface LumiToolCall { name: LumiToolName; args: Record<string, unknown
 export interface LumiToolResult { name: LumiToolName; result: Record<string, unknown> }
 
 const slots = new Set<string>(equipmentSlots);
-const rarities = new Set(['epic', 'legendary', 'mythic']);
+const rarityOrder = ['epic', 'legendary', 'mythic'] as const;
+const rarities = new Set<string>(rarityOrder);
+const rarityLabels: Record<typeof rarityOrder[number], string> = {
+  epic: '영웅', legendary: '전설', mythic: '초월',
+};
 const bases = new Set(['epic', 'current']);
 const goals = new Set<LumiStatKey>([
   'maxHp', 'hpRegen', 'defense', 'cooldownReduction', 'moveSpeed', 'attackPower',
@@ -46,19 +50,28 @@ function statsWith(data: GameData, draft: LumiDraft, equipment: EquipmentSelecti
 }
 
 function assessCandidate(data: GameData, draft: LumiDraft, basis: EquipmentSelection,
+  basisStats: ReturnType<typeof statsWith>, before: ReturnType<typeof summarizeLumiStats>,
   item: Equipment, slot: EquipmentSlot) {
-  const before = summarizeLumiStats(statsWith(data, draft, basis));
-  const after = summarizeLumiStats(statsWith(data, draft, { ...basis, [slot]: item.id }),
-    statsWith(data, draft, basis));
+  const after = summarizeLumiStats(statsWith(data, draft, { ...basis, [slot]: item.id }), basisStats);
   return { before, after, changes: after.filter((row) => row.tokens.some((part) => part.delta)),
     losses: after.filter((row) => row.tokens.some((part) => part.direction === 'down')) };
 }
+
+const lossPriority: readonly LumiStatKey[] = ['attackPower', 'criticalStrikeChance', 'maxHp', 'defense',
+  'moveSpeed', 'skillAmp', 'cooldownReduction', 'attackSpeed', 'hpRegen', 'penetrationDefense'];
+const gainSize = (line: ReturnType<typeof summarizeLumiStats>[number], goal: LumiStatKey): number => {
+  if (goal === 'penetrationDefense') return 0; // Fixed and percentage penetration have incompatible units.
+  const positive = line.tokens.filter((part) => part.direction === 'up');
+  const value = positive.at(-1)?.delta?.replace(/[+,−%p\s]/gu, '').replaceAll(',', '');
+  return value ? Number(value) || 0 : 0;
+};
 
 export function buildLumiContext(data: GameData, draft: LumiDraft): string {
   const { selection } = draft;
   const equipment = previewLumiEquipment(draft, data);
   return JSON.stringify({
     source: data.metadata.source,
+    characterId: selection.characterId, weaponTypeId: selection.weaponTypeId,
     character: data.characters.find((entry) => entry.id === selection.characterId)?.name ?? null,
     weaponType: data.weaponTypes.find((entry) => entry.id === selection.weaponTypeId)?.ko ?? null,
     characterLevel: draft.characterLevel, masteryLevel: draft.masteryLevel,
@@ -69,6 +82,9 @@ export function buildLumiContext(data: GameData, draft: LumiDraft): string {
       data.equipment.find((item) => item.id === equipment[slot])?.name ?? null])),
     epicEquipment: Object.fromEntries(equipmentSlots.map((slot) => [slot,
       data.equipment.find((item) => item.id === selection.equipment[slot])?.name ?? null])),
+    lateTrialSetNumber: draft.lateImportIndex + 1,
+    lateEquipment: Object.fromEntries(equipmentSlots.map((slot) => [slot,
+      data.equipment.find((item) => item.id === draft.lateTrial[slot])?.name ?? null])),
     lateApplied: { ...draft.lateEnabled },
   });
 }
@@ -96,40 +112,76 @@ export function executeLumiTool(call: LumiToolCall, data: GameData, draft: LumiD
       scope: '정적 빌드의 확인된 수치만 표시. 패시브·특성·일시적 버프는 일부 제외.' } };
   }
   if (call.name === 'find_equipment_candidates') {
-    const { slot, rarity, basis, goal } = call.args;
-    if (Object.keys(call.args).length !== 4 || typeof slot !== 'string' || !slots.has(slot) ||
-      typeof rarity !== 'string' || !rarities.has(rarity) || typeof basis !== 'string' || !bases.has(basis) ||
-      typeof goal !== 'string' || !goals.has(goal as LumiStatKey)) throw Error('잘못된 도구 입력');
-    const typedSlot = slot as EquipmentSlot;
+    const { slot = 'all', rarity = 'all', basis, goal, minimum, minimumComparison } = call.args;
+    if (!Object.keys(call.args).every((key) => ['slot', 'rarity', 'basis', 'goal', 'minimum', 'minimumComparison'].includes(key)) ||
+      typeof slot !== 'string' || (slot !== 'all' && !slots.has(slot)) ||
+      typeof rarity !== 'string' || (rarity !== 'all' && !rarities.has(rarity)) ||
+      typeof basis !== 'string' || !bases.has(basis) ||
+      typeof goal !== 'string' || !goals.has(goal as LumiStatKey) ||
+      ((minimum === undefined) !== (minimumComparison === undefined)) ||
+      (minimum !== undefined && (goal !== 'attackSpeed' || typeof minimum !== 'number' ||
+        !Number.isFinite(minimum) || minimum < 0 || minimum > 10 ||
+        !['gt', 'gte'].includes(minimumComparison as string)))) throw Error('잘못된 도구 입력');
+    const searchedSlots = slot === 'all' ? equipmentSlots : [slot as EquipmentSlot];
+    const searchedRarities = rarity === 'all' ? rarityOrder : [rarity as typeof rarityOrder[number]];
     const baseline = equipmentAtBasis(draft, data, basis);
-    const options = candidates(data, draft, typedSlot).filter((item) => item.rarity === rarity && item.id !== baseline[typedSlot]);
-    const inspected = options.map((item) => {
-      const assessment = assessCandidate(data, draft, baseline, item, typedSlot);
+    const baselineStats = statsWith(data, draft, baseline);
+    const baselineRows = summarizeLumiStats(baselineStats);
+    const inspected = searchedSlots.flatMap((searchedSlot) => candidates(data, draft, searchedSlot)
+      .filter((item) => searchedRarities.some((grade) => item.rarity === grade) && item.id !== baseline[searchedSlot])
+      .map((item) => {
+      const assessment = assessCandidate(data, draft, baseline, baselineStats, baselineRows, item, searchedSlot);
       const targetBefore = assessment.before.find((row) => row.key === goal)!;
       const targetAfter = assessment.after.find((row) => row.key === goal)!;
       const verified = plainText(targetBefore) !== '계산 확인 필요' && plainText(targetAfter) !== '계산 확인 필요';
       const directions = targetAfter.tokens.map((part) => part.direction).filter(Boolean);
       const improved = verified && directions.includes('up') && !directions.includes('down');
-      return { item, assessment, targetBefore, targetAfter, verified, improved };
-    });
-    const improved = inspected.filter((entry) => entry.improved);
-    const shown = improved.slice(0, 8).map(({ item, assessment, targetBefore, targetAfter }) => ({
-      name: item.name, officialId: officialItemId(item),
-      before: plainText(targetBefore), after: plainText(targetAfter),
-      change: lineText(targetAfter),
-      losses: assessment.losses.filter((row) => row.key !== goal).slice(0, 3)
-        .map((row) => `${row.label}: ${lineText(row)}`),
-      moreLosses: Math.max(0, assessment.losses.filter((row) => row.key !== goal).length - 3),
+      return { item, slot: searchedSlot, assessment, targetBefore, targetAfter, verified, improved,
+        gain: gainSize(targetAfter, goal as LumiStatKey) };
     }));
-    return { name: call.name, result: {
-      source: data.metadata.source, basis, slot, rarity, goal,
-      current: data.equipment.find((item) => item.id === baseline[typedSlot])?.name ?? null,
+    const improved = inspected.filter((entry) => entry.improved)
+      .sort((a, b) => b.gain - a.gain || a.item.name.localeCompare(b.item.name, 'ko'));
+    const qualified = minimum === undefined ? improved : improved.filter((entry) => {
+      const value = Number(plainText(entry.targetAfter).replaceAll(',', ''));
+      return Number.isFinite(value) && (minimumComparison === 'gt' ? value > minimum : value >= minimum);
+    });
+    const selected: typeof improved = [];
+    const take = (entry: typeof improved[number] | undefined) => {
+      if (entry && selected.length < 8 && !selected.includes(entry)) selected.push(entry);
+    };
+    // Keep a representative from each requested slot and grade before filling the response limit.
+    for (const searchedSlot of searchedSlots) take(qualified.find((entry) => entry.slot === searchedSlot));
+    for (const searchedRarity of searchedRarities) take(qualified.find((entry) => entry.item.rarity === searchedRarity));
+    for (const entry of qualified) take(entry);
+    selected.sort((a, b) => b.gain - a.gain || a.item.name.localeCompare(b.item.name, 'ko'));
+    const shown = selected.map(({ item, slot: itemSlot, assessment, targetBefore, targetAfter }) => {
+      const losses = assessment.losses.filter((row) => row.key !== goal)
+        .sort((a, b) => lossPriority.indexOf(a.key) - lossPriority.indexOf(b.key));
+      const currentItem = data.equipment.find((entry) => entry.id === baseline[itemSlot]);
+      return { itemId: item.id, name: item.name, slot: itemSlot,
+        slotName: equipmentSlotLabels[itemSlot], rarity: item.rarity,
+        rarityName: rarityLabels[item.rarity as typeof rarityOrder[number]],
+        currentItemId: currentItem?.id ?? null, currentName: currentItem?.name ?? null,
+        before: plainText(targetBefore), after: plainText(targetAfter),
+        losses: losses.slice(0, 3).map((row) => `${row.label}: ${lineText(row)}`) };
+    });
+    const result = {
+      source: data.metadata.source, basis,
+      searchedSlots: searchedSlots.map((entry) => equipmentSlotLabels[entry]),
+      searchedRarities: searchedRarities.map((entry) => rarityLabels[entry]), goal,
+      current: searchedSlots.length === 1
+        ? data.equipment.find((item) => item.id === baseline[searchedSlots[0]])?.name ?? null : null,
       compatibleCandidatesChecked: inspected.length,
       goalVerifiedCount: inspected.filter((entry) => entry.verified).length,
       goalImprovedCount: improved.length, returnedCount: shown.length,
-      candidates: shown, displayOrder: '한국어 이름순 앞 8개; 목표 수치 순위 아님',
-      note: '현재 카탈로그의 호환 장비만 검사; 고유 효과·미확인 수치는 순위에 반영하지 않음',
-    } };
+      ...(minimum === undefined ? {} : { condition: { operator: minimumComparison === 'gt' ? '>' : '≥',
+        value: minimum, matchedCount: qualified.length } }),
+      candidates: shown,
+      note: '호환 후보 전수 검사, 최대 8개 전달. 전체 최선 순위 아님. 고유 효과·미확인 규칙 제외.',
+    };
+    while (JSON.stringify(result).length > 2800 && result.candidates.length) result.candidates.pop();
+    result.returnedCount = result.candidates.length;
+    return { name: call.name, result };
   }
   if (call.name === 'compare_equipment') {
     const { slot, candidateName, basis = 'current' } = call.args;
@@ -144,7 +196,9 @@ export function executeLumiTool(call: LumiToolCall, data: GameData, draft: LumiD
       matches: matches.slice(0, 8).map((item) => ({ name: item.name, rarity: item.rarity })),
     } };
     const baseline = equipmentAtBasis(draft, data, basis);
-    const assessment = assessCandidate(data, draft, baseline, matches[0], typedSlot);
+    const baselineStats = statsWith(data, draft, baseline);
+    const assessment = assessCandidate(data, draft, baseline, baselineStats,
+      summarizeLumiStats(baselineStats), matches[0], typedSlot);
     return { name: call.name, result: { candidate: matches[0].name,
       officialId: officialItemId(matches[0]),
       rarity: matches[0].rarity, basis, slot,

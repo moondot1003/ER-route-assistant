@@ -243,7 +243,7 @@ export default function App() {
 
       <div id="lumi-panel" role="tabpanel" aria-labelledby="lumi-tab" hidden={activeTab !== 'lumi'}>
         {lumiInitialSelection && <BuildWithLumiPanel data={catalog} initialSelection={lumiInitialSelection}
-          routeMakerSelection={selection} />}
+          routeMakerSelection={selection} onApplyToRouteMaker={setSelection} />}
       </div>
 
       <footer>Eternal Return 및 관련 게임 자산의 권리는 님블뉴런 등 해당 권리자에게 있습니다. 본 앱은 비공식·비상업적 대학 과제이며 공식 제휴·승인 서비스가 아닙니다.</footer>

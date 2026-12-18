@@ -50,15 +50,61 @@ describe('LUMI equipment exploration', () => {
     const result = run('find_equipment_candidates',
       { slot: 'head', rarity: 'epic', basis: 'epic', goal: 'attackSpeed' });
     expect(result).toMatchObject({ source: 'official-api', current: '기존 머리',
+      searchedSlots: ['머리'], searchedRarities: ['영웅'],
       compatibleCandidatesChecked: 4, goalVerifiedCount: 3, goalImprovedCount: 2,
       returnedCount: 2 });
     expect(result.candidates).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: '여우 가면', officialId: '101', before: '0.6', after: '0.72',
+      expect.objectContaining({ name: '여우 가면', itemId: 'official:item:101', before: '0.6', after: '0.72',
         losses: expect.arrayContaining([expect.stringContaining('방어력')]) }),
       expect.objectContaining({ name: '카우보이 모자', after: '0.66' }),
     ]));
     expect(JSON.stringify(result).length).toBeLessThan(4000);
     expect(draft.selection.equipment.head).toBe(items[2].id);
+  });
+
+  it('explores all five slots and all three candidate grades in one bounded read-only result', () => {
+    const expanded: GameData = { ...data, equipment: [...items,
+      equipment(201, '대체 석궁', 'weapon', 0.3, 0, 'mythic'),
+      equipment(202, '대체 옷', 'chest', 0.05, 0, 'legendary'),
+      { ...equipment(203, '대체 팔', 'arm', 0.12), numericStats: { ...zeroStats,
+        attackSpeedRatio: 0.12, attackPower: -10, criticalStrikeChance: -0.05 } },
+      equipment(204, '대체 다리', 'leg', 0.08),
+      equipment(205, '경계 공속 머리', 'head', 0.8),
+    ] };
+    const result = executeLumiTool({ name: 'find_equipment_candidates',
+      args: { basis: 'epic', goal: 'attackSpeed' }, reason: 'test' }, expanded, draft).result;
+    expect(result).toMatchObject({ searchedSlots: ['무기', '옷', '머리', '팔/장식', '다리'],
+      searchedRarities: ['영웅', '전설', '초월'], compatibleCandidatesChecked: 10,
+      goalVerifiedCount: 9, goalImprovedCount: 8 });
+    const shown = result.candidates as { slotName: string; rarityName: string; name: string }[];
+    expect(new Set(shown.map((entry) => entry.slotName))).toEqual(new Set(['무기', '옷', '머리', '팔/장식', '다리']));
+    expect(new Set(shown.map((entry) => entry.rarityName))).toEqual(new Set(['영웅', '전설', '초월']));
+    expect(shown.every((entry) => expanded.equipment.some((item) => item.name === entry.name))).toBe(true);
+    expect(result.candidates).toEqual(expect.arrayContaining([expect.objectContaining({ name: '대체 팔',
+      losses: expect.arrayContaining([expect.stringContaining('공격력'), expect.stringContaining('치명타 확률')]),
+    })]));
+    expect(result.returnedCount).toBeGreaterThanOrEqual(5);
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(2800);
+    expect(draft.selection.equipment).toEqual(selection.equipment);
+  });
+
+  it('keeps strict greater-than separate from greater-than-or-equal at 1.4', () => {
+    const expanded: GameData = { ...data, equipment: [...items,
+      equipment(301, '정확히 경계', 'head', 4 / 3),
+      equipment(302, '경계 초과', 'head', 1.35),
+      equipment(303, '경계 미달', 'head', 1.28),
+    ] };
+    const query = (minimumComparison: 'gt' | 'gte') => executeLumiTool({
+      name: 'find_equipment_candidates', reason: 'test',
+      args: { slot: 'head', rarity: 'epic', basis: 'epic', goal: 'attackSpeed',
+        minimum: 1.4, minimumComparison },
+    }, expanded, draft).result;
+    const gt = query('gt');
+    const gte = query('gte');
+    expect(gt.condition).toMatchObject({ operator: '>', value: 1.4, matchedCount: 1 });
+    expect((gt.candidates as { name: string }[]).map((entry) => entry.name)).toEqual(['경계 초과']);
+    expect(gte.condition).toMatchObject({ operator: '≥', value: 1.4, matchedCount: 2 });
+    expect((gte.candidates as { name: string }[]).map((entry) => entry.name)).toEqual(['경계 초과', '정확히 경계']);
   });
 
   it('resolves whitespace variants and compares the requested basis without modifying the build', () => {

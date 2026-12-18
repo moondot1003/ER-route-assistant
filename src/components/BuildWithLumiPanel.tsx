@@ -6,17 +6,19 @@ import { equipmentForCharacter } from '../domain/specialEquipment';
 import { lateEquipmentOptions, traitGroups } from '../domain/buildSelections';
 import { calculateLumiStats } from '../domain/lumiStats';
 import { lumiStatColumns, summarizeLumiStats, type LumiStatDisplay } from '../domain/lumiStatSummary';
-import { adjustLumiLevel, duplicateEquipmentEffects, hasLumiBuildChanges, importLumiLateSet,
+import { adjustLumiLevel, copyBuildSelection, duplicateEquipmentEffects, hasLumiBuildChanges, importLumiLateSet,
   importRouteMakerBuild, previewLumiEquipment, selectLumiEquipment, selectLumiLateEquipment,
   startLumiDraft } from '../domain/lumiBuild';
 import { EquipmentDropdown } from './EquipmentDropdown';
 import { sendLumiMessage, type LumiMessage } from '../lumi/chatClient';
 import { LumiFormattedMessage, shouldSubmitChatOnEnter } from '../lumi/chatPresentation';
+import { resolveLumiApproval, type PendingLumiProposal } from '../lumi/dialogueApproval';
 
 interface Props {
   data: GameData;
   initialSelection: SelectionState;
   routeMakerSelection: SelectionState;
+  onApplyToRouteMaker?: (selection: SelectionState) => void;
 }
 
 export function LumiStatTable({ rows, label }: { rows: LumiStatDisplay[]; label: string }) {
@@ -37,12 +39,13 @@ export function LumiStatTable({ rows, label }: { rows: LumiStatDisplay[]; label:
 
 const percent = (value: number) => `${new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(value)}%`;
 
-export function BuildWithLumiPanel({ data, initialSelection, routeMakerSelection }: Props) {
+export function BuildWithLumiPanel({ data, initialSelection, routeMakerSelection, onApplyToRouteMaker }: Props) {
   const [draft, setDraft] = useState(() => startLumiDraft(initialSelection));
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<LumiMessage[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [pendingProposal, setPendingProposal] = useState<PendingLumiProposal | null>(null);
   const sending = useRef(false);
   const messageList = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -85,16 +88,34 @@ export function BuildWithLumiPanel({ data, initialSelection, routeMakerSelection
     event.preventDefault();
     const question = chatInput.trim();
     if (!question || sending.current) return;
-    sending.current = true;
     const prior = messages;
+    const approval = resolveLumiApproval(question, pendingProposal, data, routeMakerSelection, draft);
+    if (approval.handled) {
+      setChatInput('');
+      setPendingProposal(approval.pending);
+      if (approval.draft) setDraft(approval.draft);
+      if (approval.routeSelection) {
+        if (onApplyToRouteMaker) onApplyToRouteMaker(approval.routeSelection);
+        else { setMessages([...prior, { role: 'user' as const, text: question }, { role: 'model' as const, text: 'Route Maker 적용 기능을 사용할 수 없어요.' }].slice(-12)); return; }
+      }
+      setMessages([...prior, { role: 'user' as const, text: question }, { role: 'model' as const, text: approval.answer }].slice(-12));
+      return;
+    }
+    sending.current = true;
     const snapshot = draft;
+    const routeSnapshot = copyBuildSelection(routeMakerSelection);
     setChatInput('');
     setChatError('');
+    setPendingProposal(null);
     setMessages([...prior, { role: 'user', text: question }]);
     setChatBusy(true);
     try {
-      const answer = await sendLumiMessage(question, prior, data, snapshot);
-      setMessages((current) => [...current, { role: 'model' as const, text: answer }].slice(-12));
+      const result = await sendLumiMessage(question, prior, data, snapshot);
+      setMessages((current) => [...current, { role: 'model' as const, text: result.answer }].slice(-12));
+      if (result.draft) setDraft(result.draft);
+      if (result.proposal) {
+        setPendingProposal({ proposal: result.proposal, routeSnapshot, draftSnapshot: snapshot });
+      }
     } catch (error) {
       setMessages(prior);
       setChatError(error instanceof Error ? error.message : '루미 응답을 받지 못했습니다.');
