@@ -38,6 +38,7 @@ describe('Build with LUMI summary', () => {
     expect(html).toContain('Route Maker 빌드 가져오기');
     expect(html).toContain('기준 빌드 능력치');
     expect(html).toContain('시험 빌드 능력치');
+    expect((html.match(/0\.5초당/g) ?? [])).toHaveLength(2);
     expect(html).toContain('Route Maker 세트');
     expect((html.match(/class="lumi-late-control"/g) ?? [])).toHaveLength(5);
     expect((html.match(/안녕하세요, 연구원님!/g) ?? [])).toHaveLength(1);

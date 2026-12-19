@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { localSnapshot } from '../data/localSnapshot';
 import type { GameData } from './models';
 import { emptyEpicEquipmentSelection } from './equipmentSelection';
+import { previewLumiEquipment, startLumiDraft } from './lumiBuild';
+import { emptySelectionState } from './selectionState';
 import { calculateLumiStats } from './lumiStats';
 import { summarizeLumiStats } from './lumiStatSummary';
 
@@ -94,7 +96,79 @@ describe('LUMI stat breakdown', () => {
       ? { ...item, numericStats: { ...item.numericStats, hpRegenRatio: undefined } } : item) };
     const rows = calculateLumiStats(incomplete, 'jackie', 'glove', equipment, 5, 4);
     expect(line(rows, 'hpRegen').note).toBe('장비 체력 재생 증가율 입력 미확인');
+    expect(line(rows, 'hpRegen').knownSum).toBeNull();
     expect(line(rows, 'maxHp').knownSum).toBe(940 + 95 * 4 + 16 * 5);
     expect(line(rows, 'attackPower').knownSum).toBeCloseTo(36 + 4.7 * 4 + 10);
+  });
+
+  it('applies Hyunwoo base, growth, and confirmed equipment ratios once per 0.5 seconds', () => {
+    const baseItem = (id: string, slot: 'weapon' | 'chest' | 'head' | 'arm' | 'leg', ratio = 0) => ({
+      id, name: id, rarity: 'epic' as const, slot, ...(slot === 'weapon' ? { weaponTypeId: 'glove' as const } : {}),
+      numericStats: { ...zeros, hpRegenRatio: ratio },
+    });
+    const hyunwoo: GameData = { ...official,
+      characters: [{ ...official.characters[0], id: 'official:character:7', name: '현우',
+        baseStats: { ...official.characters[0].baseStats, hpRegen: 1.8 },
+        levelGrowthStats: { ...official.characters[0].levelGrowthStats, hpRegen: 0.09 } }],
+      equipment: [baseItem('weapon', 'weapon'), baseItem('chest', 'chest'), baseItem('head', 'head'),
+        baseItem('arm', 'arm'), baseItem('leg', 'leg'),
+        { ...baseItem('official:item:204402', 'leg', 0.25), name: '경량화 부츠' },
+        { ...baseItem('official:item:202417', 'chest', 0.6), name: 'EOD 슈트' },
+        { ...baseItem('official:item:204409', 'leg', 0.5), name: 'EOD 부츠', rarity: 'legendary' as const }],
+    };
+    const hero = { weapon: 'weapon', chest: 'chest', head: 'head', arm: 'arm', leg: 'leg' };
+    const value = (selected: typeof hero | ReturnType<typeof emptyEpicEquipmentSelection>, level: number, mastery = 1) =>
+      line(calculateLumiStats(hyunwoo, 'official:character:7', 'glove', selected, level, mastery), 'hpRegen').knownSum;
+    for (const [level, expected] of [[1, 1.8], [10, 2.61], [20, 3.51]]) {
+      expect(value(emptyEpicEquipmentSelection(), level)).toBeCloseTo(expected);
+      expect(value(hero, level)).toBeCloseTo(expected);
+    }
+    const lightBoots = { ...hero, leg: 'official:item:204402' };
+    expect(value(lightBoots, 10)).toBeCloseTo(2.61 * 1.25);
+    expect(value(lightBoots, 10, 20)).toBeCloseTo(2.61 * 1.25);
+    expect(value({ ...lightBoots, chest: 'official:item:202417' }, 10)).toBeCloseTo(2.61 * 1.85);
+    expect(value(hero, 10)).toBeCloseTo(2.61);
+
+    const selection = { ...emptySelectionState(), characterId: 'official:character:7',
+      weaponTypeId: 'glove' as const, equipment: lightBoots };
+    const draft = startLumiDraft(selection);
+    const selectedLate = { ...draft, lateTrial: { ...draft.lateTrial, leg: 'official:item:204409' },
+      lateEnabled: { ...draft.lateEnabled, leg: true } };
+    expect(value(previewLumiEquipment(draft, hyunwoo), 10)).toBeCloseTo(2.61 * 1.25);
+    expect(value(previewLumiEquipment(selectedLate, hyunwoo), 10)).toBeCloseTo(2.61 * 1.5);
+    expect(value(previewLumiEquipment({ ...selectedLate,
+      lateEnabled: { ...selectedLate.lateEnabled, leg: false } }, hyunwoo), 10)).toBeCloseTo(2.61 * 1.25);
+  });
+
+  it('uses the same ratio branch for all 13 confirmed selectable equipment ratios, without inventing missing inputs', () => {
+    const ratios = [
+      [102407, 0.75, 'weapon'], [104402, 0.5, 'weapon'], [110410, 0.6, 'weapon'],
+      [201531, 0.6, 'head'], [201532, 1, 'head'],
+      [202408, 1, 'chest'], [202417, 0.6, 'chest'], [202502, 1, 'chest'],
+      [204303, 0.5, 'leg'], [204402, 0.25, 'leg'], [204409, 0.5, 'leg'],
+      [204411, 0.25, 'leg'], [204503, 0.25, 'leg'],
+    ] as const;
+    for (const [code, ratio, slot] of ratios) {
+      const id = `official:item:${code}`;
+      const fixture: GameData = { ...official, equipment: [{ id, name: id, rarity: 'epic',
+        slot, numericStats: { ...zeros, hpRegenRatio: ratio } }] };
+      const rows = calculateLumiStats(fixture, 'jackie', 'glove',
+        { ...emptyEpicEquipmentSelection(), [slot]: id }, 10, 1);
+      expect(line(rows, 'hpRegen').knownSum, id).toBeCloseTo((1.28 + 0.077 * 9) * (1 + ratio));
+      expect(line(rows, 'hpRegen').note, id).toBeUndefined();
+    }
+    const missing = { ...official, equipment: [{ id: 'missing', name: '미확인', rarity: 'epic' as const,
+      slot: 'leg' as const, numericStats: { ...zeros, hpRegenRatio: undefined } }] };
+    expect(line(calculateLumiStats(missing, 'jackie', 'glove',
+      { ...emptyEpicEquipmentSelection(), leg: 'missing' }, 10, 1), 'hpRegen').knownSum).toBeNull();
+    const missingFixed = { ...official, equipment: [{ id: 'missing-fixed', name: '고정값 미확인',
+      rarity: 'epic' as const, slot: 'leg' as const,
+      numericStats: { ...zeros, hpRegen: undefined } }] };
+    expect(line(calculateLumiStats(missingFixed, 'jackie', 'glove',
+      { ...emptyEpicEquipmentSelection(), leg: 'missing-fixed' }, 10, 1), 'hpRegen').knownSum).toBeNull();
+    const missingGrowth = { ...official, characters: official.characters.map((character) => ({ ...character,
+      levelGrowthStats: { attackPower: 4.7 } })) };
+    expect(line(calculateLumiStats(missingGrowth, 'jackie', 'glove',
+      emptyEpicEquipmentSelection(), 10, 1), 'hpRegen').knownSum).toBeNull();
   });
 });

@@ -158,4 +158,29 @@ describe('LUMI equipment exploration', () => {
       before: '0 (0%)', after: '25 (20%)',
     });
   });
+
+  it('shares half-second regeneration values across baseline, trial, lookup, and equipment comparison', () => {
+    const boots = { ...equipment(204402, '경량화 부츠', 'leg'),
+      numericStats: { ...zeroStats, hpRegenRatio: 0.25 } };
+    const adjusted: GameData = { ...data,
+      characters: data.characters.map((character) => ({ ...character,
+        baseStats: { ...character.baseStats, hpRegen: 1.8 },
+        levelGrowthStats: { ...character.levelGrowthStats, hpRegen: 0.09 } })),
+      equipment: [...data.equipment, boots] };
+    const atTen = { ...draft, characterLevel: 10 };
+    const compare = executeLumiTool({ name: 'compare_equipment', reason: 'test',
+      args: { slot: 'leg', candidateName: '경량화 부츠', basis: 'epic' } }, adjusted, atTen).result;
+    expect(compare).toMatchObject({ before: { '체력 재생': '2.61' }, after: { '체력 재생': '3.26' },
+      changes: { '체력 재생': '2.61 → 3.26' } });
+    const trial = { ...atTen, selection: { ...atTen.selection,
+      equipment: { ...atTen.selection.equipment, leg: boots.id } } };
+    const lookup = executeLumiTool({ name: 'get_build_stats', args: {}, reason: 'test' }, adjusted, trial).result;
+    expect(lookup).toMatchObject({ stats: { '체력 재생': '3.26 +0.65' },
+      comparison: { '체력 재생': '2.61 → 3.26' } });
+    const candidates = executeLumiTool({ name: 'find_equipment_candidates', reason: 'test',
+      args: { slot: 'leg', rarity: 'epic', basis: 'epic', goal: 'hpRegen' } }, adjusted, atTen).result;
+    expect(candidates.candidates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ itemId: boots.id, before: '2.61', after: '3.26' }),
+    ]));
+  });
 });

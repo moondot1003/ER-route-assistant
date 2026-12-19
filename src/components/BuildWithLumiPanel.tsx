@@ -27,7 +27,7 @@ export function LumiStatTable({ rows, label }: { rows: LumiStatDisplay[]; label:
       {column.map((key) => {
         const row = rows.find((entry) => entry.key === key)!;
         return <div className="lumi-stat-row" key={key}>
-          <span className="lumi-stat-label">{row.label}</span>
+          <span className="lumi-stat-label">{row.label}{key === 'hpRegen' && <small> · 0.5초당</small>}</span>
           <span className="lumi-stat-value">{row.tokens.map((part, at) => <span key={at}>
             {part.text}{part.delta && <span className={`lumi-stat-delta lumi-stat-delta--${part.direction}`}> {part.delta}</span>}
           </span>)}</span>

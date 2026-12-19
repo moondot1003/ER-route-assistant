@@ -160,11 +160,12 @@ export function calculateLumiStats(data: GameData, characterId: string, weaponTy
   const maxHp = compatible('maxHp', '최대 체력', 'maxHp', '', false, 'maxHpByLv');
   const hpRegen = compatible('hpRegen', '체력 재생', 'hpRegen');
   const regenRatio = item('hpRegenRatio');
+  hpRegen.parts.push(part('장비 체력 재생 증가율', regenRatio === null ? null : regenRatio * 100, '%'));
+  // Character.hpRegen is the natural recovery per 0.5 seconds. Item ratios are decimal inputs.
+  // Apply the user-confirmed combination once, without converting the time unit.
+  hpRegen.knownSum = hpRegen.knownSum === null || regenRatio === null
+    ? null : hpRegen.knownSum * (1 + regenRatio);
   if (regenRatio === null) hpRegen.note = '장비 체력 재생 증가율 입력 미확인';
-  if (regenRatio !== null && regenRatio !== 0) {
-    hpRegen.parts.push(part('장비 증가율', regenRatio * 100, '%'));
-    hpRegen.note = '고정 체력 재생과 증가율의 결합식 미확인';
-  }
   const basicRatio = masteryValue('basicAttackAmpRatio');
   const basicAttack: StatLine = { key: 'basicAttackAmpRatio', label: '기본 공격 증폭 (숙련도)',
     parts: [part('무기 숙련도', basicRatio === null ? null : basicRatio * 100, '%')],

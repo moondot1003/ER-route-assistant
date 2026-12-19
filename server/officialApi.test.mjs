@@ -96,6 +96,18 @@ describe('official API request scope', () => {
     expect(projected.items[0].stats).toMatchObject({ attackPower: 12, maxHp: 0 });
     expect('hpRegen' in projected.items[0].stats).toBe(false);
   });
+  it('passes character regeneration and decimal equipment ratios without scaling or filling missing fields', () => {
+    const data = rows();
+    data.Character[0].hpRegen = 1.8;
+    data.CharacterLevelUpStat[0].hpRegen = 0.09;
+    data.ItemWeapon[0].hpRegen = 0;
+    data.ItemWeapon[0].hpRegenRatio = 0.25;
+    const projected = projectOfficialData(data, localization);
+    expect(projected.characters[0].baseStats.hpRegen).toBe(1.8);
+    expect(projected.characters[0].levelGrowthStats.hpRegen).toBe(0.09);
+    expect(projected.items[0].stats).toMatchObject({ hpRegen: 0, hpRegenRatio: 0.25 });
+    expect('hpRegenRatio' in projected.characters[0].baseStats).toBe(false);
+  });
   it('shares only an active request and sends the key only to the API origin', async () => {
     const { fetchImpl, calls } = mockFetch(rows());
     const client = createOfficialApi({ fetchImpl, readKey: async () => 'private-key', intervalMs: 0 });

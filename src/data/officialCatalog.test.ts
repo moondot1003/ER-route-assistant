@@ -97,6 +97,23 @@ describe('official projection adapter', () => {
     expect(displayed.get('cooldownReduction')).toBe('0 (0%)');
     expect(displayed.get('attackSpeed')).toBe('계산 확인 필요');
   });
+  it('keeps the confirmed light-boots regeneration ratio decimal through the catalog and stat display', () => {
+    const projection: OfficialProjection = { ...fixture,
+      characters: [{ code: 7, name: '현우', weapons: ['Glove'],
+        baseStats: { hpRegen: 1.8 }, levelGrowthStats: { hpRegen: 0.09 } }],
+      items: [...fixture.items,
+        item(204402, '경량화 부츠', 'ItemArmor', 'Epic', 'Leg', null, [],
+          { hpRegen: 0, hpRegenRatio: 0.25 })],
+    };
+    const data = createOfficialCatalog(projection);
+    expect(data.equipment.find((entry) => entry.id === 'official:item:204402')?.numericStats)
+      .toMatchObject({ hpRegen: 0, hpRegenRatio: 0.25 });
+    const rows = calculateLumiStats(data, 'official:character:7', 'glove',
+      { ...emptyEpicEquipmentSelection(), leg: 'official:item:204402' }, 10, 1);
+    expect(rows.find((entry) => entry.key === 'hpRegen')?.knownSum).toBeCloseTo(3.2625);
+    expect(summarizeLumiStats(rows).find((entry) => entry.key === 'hpRegen')?.tokens)
+      .toEqual([{ text: '3.26' }]);
+  });
   it('keeps Nadine bow mastery skill amplification separate from flat skill amp at levels 1, 4, and 20', () => {
     const projection: OfficialProjection = { ...fixture,
       characters: [{ code: 6, name: '나딘', weapons: ['Bow'], baseStats: { skillAmp: 0 },
