@@ -36,7 +36,7 @@ button, select { font: inherit; }
 .workspace-tab:hover { border-color: #a6ddd3; color: #f5f8fb; }
 .workspace-tab:focus-visible { outline: 2px solid #a6ddd3; outline-offset: 2px; }
 .workspace-tab--active { border-color: #a6ddd3; background: #1c4145; color: #f5f8fb; }
-.lumi-workspace { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 16px; margin-top: 16px; }
+.lumi-workspace { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); align-items: stretch; gap: 16px; margin-top: 16px; }
 .lumi-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .lumi-workspace h3 { margin: 16px 0 9px; color: #a6ddd3; font-size: 13px; }
 .lumi-build-summary { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 12px; color: #c6d4df; font-size: 12px; }
@@ -47,7 +47,7 @@ button, select { font: inherit; }
 .lumi-summary-item strong { overflow-wrap: anywhere; }
 .lumi-duplicate-warning { color: #f08b8b; font-size: 12px; }
 .lumi-stats-note, .lumi-conversation-space p { color: #9aafc0; font-size: 11px; line-height: 1.5; }
-.lumi-conversation-space { display: flex; flex-direction: column; min-width: 0; height: clamp(330px, 72dvh, 820px); align-self: start; gap: 12px; overflow: hidden; }
+.lumi-conversation-space { display: flex; flex-direction: column; min-width: 0; min-height: 0; align-self: stretch; gap: 12px; overflow: hidden; contain: size; }
 .lumi-chat-messages { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
 .lumi-chat-message { display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px; padding: 9px 11px; border: 1px solid #394b5a; border-radius: 7px; background: #192633; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
 .lumi-chat-message--user { background: #1b3536; border-color: #3e6663; }
@@ -219,6 +219,7 @@ footer { margin-top: 25px; color: #8696a8; font-size: 12px; text-align: center; 
 @media (max-width: 720px) {
   .app-shell { padding: 16px 14px 30px; }
   .workspace-grid, .lumi-workspace { grid-template-columns: 1fr; }
+  .lumi-conversation-space { height: clamp(360px, 70dvh, 720px); min-height: 0; }
   .form-grid, .trait-fields, .late-equipment-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

@@ -61,12 +61,14 @@ const display = (rows: ReturnType<typeof calculateLumiStats>, baseline?: ReturnT
 describe('official-field attack speed calculation', () => {
   it('calculates Aya from decimals once, changes with mastery and gear, and caps at her own limit', () => {
     expect(value(stat(2, 'assault-rifle', ayaItems), 'attackSpeed')).toBeCloseTo(1.419);
+    expect(value(stat(2, 'assault-rifle', ayaItems), 'extraAttackSpeedRatio')).toBeCloseTo(115);
     for (const [level, expected] of [[1, 1.3497], [4, 1.419], [20, 1.7886]]) {
       expect(value(stat(2, 'assault-rifle', ayaItems, 5, level), 'attackSpeed')).toBeCloseTo(expected);
     }
     const baseline = stat(2, 'assault-rifle', ayaItems);
     const trial = stat(2, 'assault-rifle', { ...ayaItems, arm: 'late-arm' });
     expect(value(trial, 'attackSpeed')).toBeCloseTo(1.551);
+    expect(value(trial, 'extraAttackSpeedRatio')).toBeCloseTo(135);
     expect(display(trial, baseline)).toMatchObject({ text: '1.55', delta: '+0.13', direction: 'up' });
     const fast = { ...data, equipment: data.equipment.map((item) => item.id === 'late-arm'
       ? { ...item, numericStats: { ...item.numericStats, attackSpeedRatio: 5 } } : item) };
@@ -111,6 +113,7 @@ describe('official-field attack speed calculation', () => {
       const high = stat(code, weaponType, { ...empty, arm: 'late-arm' }, 5, 20);
       expect(value(low, 'attackSpeed')).toBe(0.66);
       expect(value(high, 'attackSpeed')).toBe(0.66);
+      expect(value(high, 'extraAttackSpeedRatio')).toBeGreaterThan(value(low, 'extraAttackSpeedRatio')!);
       expect(value(high, 'attackPower')).toBe(value(low, 'attackPower'));
       expect(value(high, 'skillAmp')).toBe(value(low, 'skillAmp'));
       if (code === 24) expect(summarizeLumiStats(high).find((row) => row.key === 'skillAmp')?.tokens)
@@ -128,6 +131,8 @@ describe('official-field attack speed calculation', () => {
     const trial = stat(57, 'camera', { ...empty, arm: 'late-arm' }, 5, 4);
     expect(value(baseline, 'attackPower')).toBeCloseTo(105.6);
     expect(value(trial, 'attackPower')).toBeCloseTo(109.6);
+    expect(value(baseline, 'extraAttackSpeedRatio')).toBeCloseTo(28);
+    expect(value(trial, 'extraAttackSpeedRatio')).toBeCloseTo(48);
     expect(summarizeLumiStats(trial, baseline).find((row) => row.key === 'attackPower')?.tokens[0])
       .toMatchObject({ text: '109.6', delta: '+4', direction: 'up' });
     expect(display(trial, baseline)).toEqual({ text: '계산 확인 필요' });
@@ -160,6 +165,8 @@ describe('official-field attack speed calculation', () => {
     const high = stat(78, 'two-handed-sword', { ...empty, arm: 'arm' }, 5, 4);
     expect(value(low, 'attackSpeed')).toBeCloseTo(0.78);
     expect(value(high, 'attackSpeed')).toBeCloseTo(0.78);
+    expect(value(low, 'extraAttackSpeedRatio')).toBeCloseTo(23);
+    expect(value(high, 'extraAttackSpeedRatio')).toBeCloseTo(38);
     expect(value(stat(78, 'two-handed-sword', { ...empty, arm: 'arm' }, 6, 4), 'attackSpeed'))
       .toBeCloseTo(0.805);
     expect(value(low, 'attackPower')).toBeCloseTo(100 * (1 + 0.15 * 0.23));

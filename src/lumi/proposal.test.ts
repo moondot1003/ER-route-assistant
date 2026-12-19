@@ -134,4 +134,30 @@ describe('one pending proposal in dialogue', () => {
     const stale = resolveLumiApproval('응', pending, data, selection, staleDraft);
     expect(stale.handled && stale.draft).toBeUndefined();
   });
+
+  it('accepts natural clear replies to one pending LUMI head recommendation', () => {
+    const draft = startLumiDraft(selection);
+    const pending = { ...routePending, proposal: { ...proposal, buildTarget: 'lumi' as const } };
+    for (const reply of ['응 부탁해', '좋아, 그렇게 해줘', '그래 바꿔줘', '응']) {
+      const result = resolveLumiApproval(reply, pending, data, selection, draft);
+      expect(result.handled && result.draft?.selection.equipment.head).toBe(candidateId);
+      expect(result.handled && result.routeSelection).toBeUndefined();
+      expect(result.handled && result.pending).toBeNull();
+      expect(selection.equipment.head).toBe(original.id);
+    }
+  });
+
+  it('does not treat a condition or different equipment as consent', () => {
+    const draft = startLumiDraft(selection);
+    const pending = { ...routePending, proposal: { ...proposal, buildTarget: 'lumi' as const } };
+    for (const reply of ['응 부탁해, 방어력이 덜 내려가면', '좋아, 다른 장비로 바꿔줘', '응, Route Maker에도 적용해줘']) {
+      const result = resolveLumiApproval(reply, pending, data, selection, draft);
+      expect(result.handled && result.draft).toBeUndefined();
+      expect(result.handled && result.routeSelection).toBeUndefined();
+      expect(result.handled && result.pending).toEqual(pending);
+    }
+    expect(resolveLumiApproval('응 부탁해', null, data, selection, draft)).toMatchObject({
+      handled: true, pending: null,
+    });
+  });
 });

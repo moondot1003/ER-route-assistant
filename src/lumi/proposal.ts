@@ -17,6 +17,7 @@ export interface LumiProposal {
   goalName: string;
   before: string;
   after: string;
+  additionalAttackSpeed?: { before: string; after: string };
   losses: string[];
   currentItemId: string | null;
   currentName: string | null;

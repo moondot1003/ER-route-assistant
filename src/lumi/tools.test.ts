@@ -55,6 +55,7 @@ describe('LUMI equipment exploration', () => {
       returnedCount: 2 });
     expect(result.candidates).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: '여우 가면', itemId: 'official:item:101', before: '0.6', after: '0.72',
+        additionalAttackSpeed: { before: '0%', after: '20%' },
         losses: expect.arrayContaining([expect.stringContaining('방어력')]) }),
       expect.objectContaining({ name: '카우보이 모자', after: '0.66' }),
     ]));
@@ -111,6 +112,8 @@ describe('LUMI equipment exploration', () => {
     const compare = run('compare_equipment', { slot: 'head', candidateName: '여우가면', basis: 'epic' });
     expect(compare).toMatchObject({ candidate: '여우 가면', current: '기존 머리',
       before: { '공격 속도': '0.6' }, after: { '공격 속도': '0.72' },
+      additionalAttackSpeed: { before: '0%', after: '20%' },
+      changes: { '공격 속도': '추가 공속 0% → 20%, 최종 공속 0.6 → 0.72', '방어력': '0 → -5' },
       losses: expect.arrayContaining(['방어력']) });
     const late = { ...draft, lateTrial: { ...draft.lateTrial, head: items[7].id },
       lateEnabled: { ...draft.lateEnabled, head: true } };
@@ -119,11 +122,40 @@ describe('LUMI equipment exploration', () => {
       after: { '공격 속도': '0.72' } });
     expect(run('compare_equipment', { slot: 'head', candidateName: '없는 장비' }))
       .toMatchObject({ error: 'equipment-not-found', matches: [] });
+    expect(run('compare_equipment', { slot: 'head', candidateName: '공속 미확인 머리', basis: 'epic' }))
+      .toMatchObject({ after: { '공격 속도': '계산 확인 필요' },
+        additionalAttackSpeed: { before: '0%', after: '계산 확인 필요' } });
     const ambiguous = executeLumiTool({ name: 'compare_equipment',
       args: { slot: 'head', candidateName: '여우가면', basis: 'epic' }, reason: 'test' },
     { ...data, equipment: [...items, equipment(106, '여우가면', 'head', 0.15)] }, draft).result;
     expect(ambiguous).toMatchObject({ error: 'ambiguous-equipment-name', matches: [
       { name: '여우 가면' }, { name: '여우가면' },
     ] });
+  });
+
+  it('uses the same final display values for build lookup, ordinary losses, and cooldown pairs', () => {
+    const changedData: GameData = { ...data, equipment: data.equipment.map((item) => item.id === 'official:item:101'
+      ? { ...item, numericStats: { ...item.numericStats, maxHp: 160, cooldownReduction: 25 } } : item) };
+    const compared = executeLumiTool({ name: 'compare_equipment', reason: 'test',
+      args: { slot: 'head', candidateName: '여우 가면', basis: 'epic' } }, changedData, draft).result;
+    expect(compared).toMatchObject({ changes: {
+      '최대 체력': '500 → 660', '방어력': '0 → -5',
+      '쿨타임 감소': '0 (0%) → 25 (20%)',
+    } });
+    const replacement = { ...draft, selection: { ...draft.selection,
+      equipment: { ...draft.selection.equipment, head: 'official:item:101' } } };
+    const lookup = executeLumiTool({ name: 'get_build_stats', args: {}, reason: 'test' },
+      changedData, replacement).result;
+    expect(lookup).toMatchObject({ comparison: {
+      '최대 체력': '500 → 660', '방어력': '0 → -5',
+      '쿨타임 감소': '0 (0%) → 25 (20%)', '공격 속도': '0.6 → 0.72',
+    }, attackSpeed: { additionalRatio: '0% → 20%', final: '0.6 → 0.72' } });
+    expect(JSON.stringify(lookup).length).toBeLessThan(4000);
+    const candidates = executeLumiTool({ name: 'find_equipment_candidates', reason: 'test',
+      args: { slot: 'head', rarity: 'epic', basis: 'epic', goal: 'cooldownReduction' } },
+    changedData, draft).result.candidates as { name: string; before: string; after: string }[];
+    expect(candidates.find((item) => item.name === '여우 가면')).toMatchObject({
+      before: '0 (0%)', after: '25 (20%)',
+    });
   });
 });

@@ -38,6 +38,15 @@ export function LumiStatTable({ rows, label }: { rows: LumiStatDisplay[]; label:
 }
 
 const percent = (value: number) => `${new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(value)}%`;
+export const lumiGreeting = [
+  '안녕하세요, 연구원님! 빌드를 함께 살펴보는 루미예요. 이런 질문부터 해보세요.',
+  '• 현재 빌드 능력치를 알려줘',
+  '• 머리 장비를 추천하고 현재 장비와 비교해줘',
+  '• LUMI 시험 빌드의 머리를 여우 가면으로 바꿔줘',
+  '• 실험체 레벨을 10으로 해줘',
+  '• 지금 장비의 제작 재료와 추천 경로를 알려줘',
+  'Route Maker 적용은 제안을 확인한 뒤 대화에서 승인할 때만 할게요.',
+].join('\n');
 
 export function BuildWithLumiPanel({ data, initialSelection, routeMakerSelection, onApplyToRouteMaker }: Props) {
   const [draft, setDraft] = useState(() => startLumiDraft(initialSelection));
@@ -217,7 +226,7 @@ export function BuildWithLumiPanel({ data, initialSelection, routeMakerSelection
       <div className="section-heading"><h2 id="lumi-conversation-title">Build with LUMI</h2></div>
       <div className="lumi-chat-messages" ref={messageList} role="log" aria-label="루미 대화" aria-live="polite">
         <div className="lumi-chat-message lumi-chat-message--model"><strong>루미</strong>
-          <span>안녕하세요 연구원님! 무엇이 궁금하신가요?</span></div>
+          <span>{lumiGreeting}</span></div>
         {messages.map((message, index) => <div key={index} className={`lumi-chat-message lumi-chat-message--${message.role}`}>
           <strong>{message.role === 'user' ? '나' : '루미'}</strong>
           {message.role === 'model' ? <LumiFormattedMessage text={message.text} /> : <span>{message.text}</span>}

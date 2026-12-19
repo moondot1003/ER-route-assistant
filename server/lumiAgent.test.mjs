@@ -18,8 +18,10 @@ describe('LUMI model tool loop', () => {
       for (const [, init] of fetchMock.mock.calls) {
         const body = JSON.parse(init.body);
         assert.equal(body.systemInstruction.parts[0].text, instruction);
-        assert.match(instruction, /이미 확인된 조건을 다시 묻지 마세요/);
+        assert.match(instruction, /이어 쓰고 다시 묻지 마세요/);
         assert.match(instruction, /영웅 장비 기준/);
+        assert.match(instruction, /영웅 장비를 추천해줘/);
+        assert.match(instruction, /후반 장비를 추천해줘/);
       }
     } finally { fetchMock.mockRestore(); }
   });
@@ -93,21 +95,24 @@ describe('LUMI model tool loop', () => {
     const context = JSON.stringify({ characterId: 'official:character:6', weaponTypeId: 'crossbow' });
     const modelCall = async (contents) => contents.at(-1).parts[0].functionResponse
       ? call('present_equipment_proposal', { itemId: 'official:item:201421', buildTarget: 'lumi' })
-      : call('find_equipment_candidates', { basis: 'epic', goal: 'attackSpeed' });
+      : call('find_equipment_candidates', { slot: 'head', rarity: 'epic', basis: 'epic', goal: 'attackSpeed' });
     const agent = createLumiAgent({ keyProvider: () => 'fixture-key', modelCall });
-    const first = await agent.start({ message: '추천해줘', context, history: [] });
+    const first = await agent.start({ message: '영웅 머리 장비를 추천해줘', context, history: [] });
+    assert.deepEqual(first.calls[0].args, { slot: 'head', rarity: 'epic', basis: 'epic', goal: 'attackSpeed' });
     const toolResult = { source: 'official-api', basis: 'epic', goal: 'attackSpeed',
-      searchedSlots: ['무기', '옷', '머리', '팔/장식', '다리'],
-      searchedRarities: ['영웅', '전설', '초월'],
+      searchedSlots: ['머리'], searchedRarities: ['영웅'],
       compatibleCandidatesChecked: 12, returnedCount: 1,
       candidates: [{ itemId: 'official:item:201421', name: '여우 가면', slot: 'head', rarity: 'epic',
         currentItemId: 'official:item:201400', currentName: '기존 머리', before: '1.16', after: '1.38',
+        additionalAttackSpeed: { before: '20%', after: '30%' },
         losses: ['공격력: 120 −8', '치명타 확률: 20% −5%p'] }] };
     const final = await agent.continue({ requestId: first.requestId,
       results: [{ name: 'find_equipment_candidates', result: toolResult }] });
-    assert.match(final.answer, /무기·옷·머리·팔\/장식·다리 부위의 영웅·전설·초월 장비/);
-    assert.match(final.answer, /12개 호환 후보를 검사했고, 결과 1개를 전달받았어요/);
+    assert.match(final.answer, /영웅 단계 교체안/);
+    assert.match(final.answer, /기존 머리 대신 여우 가면/);
+    assert.doesNotMatch(final.answer, /12개 호환 후보|전달받았어요|official:item/);
     assert.match(final.answer, /1\.16 → 1\.38/);
+    assert.match(final.answer, /추가 공속 20% → 30%, 최종 공속 1\.16 → 1\.38/);
     assert.match(final.answer, /LUMI 시험 빌드/);
     assert.match(final.answer, /이렇게 바꿀까요/);
     assert.doesNotMatch(final.answer, /버튼/);
@@ -115,6 +120,7 @@ describe('LUMI model tool loop', () => {
     assert.deepEqual(final.proposal, {
       itemId: 'official:item:201421', name: '여우 가면', slot: 'head', rarity: 'epic',
       basis: 'epic', goal: 'attackSpeed', before: '1.16', after: '1.38',
+      additionalAttackSpeed: { before: '20%', after: '30%' },
       currentItemId: 'official:item:201400', currentName: '기존 머리',
       losses: ['공격력: 120 −8', '치명타 확률: 20% −5%p'], checkedCount: 12, returnedCount: 1,
       characterId: 'official:character:6', weaponTypeId: 'crossbow', buildTarget: 'lumi',
@@ -123,11 +129,32 @@ describe('LUMI model tool loop', () => {
     const bad = createLumiAgent({ keyProvider: () => 'fixture-key', modelCall: async (contents) =>
       contents.at(-1).parts[0].functionResponse
         ? call('present_equipment_proposal', { itemId: 'official:item:999999', buildTarget: 'lumi' })
-        : call('find_equipment_candidates', { basis: 'epic', goal: 'attackSpeed' }) });
-    const pending = await bad.start({ message: '추천해줘', context, history: [] });
+        : call('find_equipment_candidates', { slot: 'head', rarity: 'epic', basis: 'epic', goal: 'attackSpeed' }) });
+    const pending = await bad.start({ message: '영웅 머리 장비를 추천해줘', context, history: [] });
     await assert.rejects(bad.continue({ requestId: pending.requestId,
       results: [{ name: 'find_equipment_candidates', result: toolResult }] }),
     (error) => error instanceof LumiError && error.kind === 'invalid-equipment-proposal');
+  });
+
+  it('describes legendary gear as a later upgrade rather than an epic-stage replacement', async () => {
+    const context = JSON.stringify({ characterId: 'official:character:6', weaponTypeId: 'crossbow' });
+    const agent = createLumiAgent({ keyProvider: () => 'fixture-key', modelCall: async (contents) =>
+      contents.at(-1).parts[0].functionResponse
+        ? call('present_equipment_proposal', { itemId: 'official:item:204407', buildTarget: 'lumi' })
+        : call('find_equipment_candidates', { slot: 'leg', rarity: 'legendary', basis: 'epic', goal: 'attackSpeed' }) });
+    const first = await agent.start({ message: '후반 다리 장비를 추천해줘', context, history: [] });
+    assert.equal(first.calls[0].args.rarity, 'legendary');
+    const final = await agent.continue({ requestId: first.requestId,
+      results: [{ name: 'find_equipment_candidates', result: {
+        source: 'official-api', basis: 'epic', goal: 'attackSpeed', searchedSlots: ['다리'],
+        searchedRarities: ['전설'], compatibleCandidatesChecked: 3, returnedCount: 1,
+        candidates: [{ itemId: 'official:item:204407', name: '미스릴 부츠', slot: 'leg', rarity: 'legendary',
+          currentItemId: 'official:item:204401', currentName: '기존 다리', before: '1.16', after: '1.42', losses: [] }],
+      } }] });
+    assert.match(final.answer, /전설·초월 후반 업그레이드안/);
+    assert.match(final.answer, /후반 장비 세트 1에 이렇게 바꿀까요/);
+    assert.doesNotMatch(final.answer, /호환 후보를 검사|버튼/);
+    assert.equal(final.proposal.target, 'late');
   });
 
   it('rejects missing keys, unknown tools, malformed inputs, and excess calls', async () => {

@@ -40,7 +40,11 @@ describe('Build with LUMI summary', () => {
     expect(html).toContain('시험 빌드 능력치');
     expect(html).toContain('Route Maker 세트');
     expect((html.match(/class="lumi-late-control"/g) ?? [])).toHaveLength(5);
-    expect((html.match(/안녕하세요 연구원님! 무엇이 궁금하신가요\?/g) ?? [])).toHaveLength(1);
+    expect((html.match(/안녕하세요, 연구원님!/g) ?? [])).toHaveLength(1);
+    for (const example of ['현재 빌드 능력치를 알려줘', '머리 장비를 추천하고 현재 장비와 비교해줘',
+      'LUMI 시험 빌드의 머리를 여우 가면으로 바꿔줘', '실험체 레벨을 10으로 해줘',
+      '지금 장비의 제작 재료와 추천 경로를 알려줘']) expect(html).toContain(example);
+    expect(html).toContain('대화에서 승인할 때만');
     expect(html).toContain('루미에게 질문');
     expect(html).not.toContain('도구 사용:');
     expect(html).not.toContain('도구 실행 기록');

@@ -245,6 +245,9 @@ function rememberSearchCandidates(session, call, result) {
       basis: result.basis, goal: result.goal, before: candidate.before, after: candidate.after,
       currentItemId: candidate.currentItemId, currentName: text(candidate.currentName, 100) ? candidate.currentName : null,
       losses: candidate.losses, checkedCount: result.compatibleCandidatesChecked,
+      ...(object(candidate.additionalAttackSpeed) &&
+        text(candidate.additionalAttackSpeed.before, 40) && text(candidate.additionalAttackSpeed.after, 40)
+        ? { additionalAttackSpeed: candidate.additionalAttackSpeed } : {}),
       returnedCount: result.returnedCount, searchedSlots: result.searchedSlots,
       searchedRarities: result.searchedRarities,
       condition: object(result.condition) && ['>', '≥'].includes(result.condition.operator) &&
@@ -257,18 +260,21 @@ function rememberSearchCandidates(session, call, result) {
 function presentProposal(session, call) {
   const candidate = session.candidates.get(call.args.itemId);
   if (!candidate || !session.contextIds) throw new LumiError('invalid-equipment-proposal', 502);
-  const { searchedSlots, searchedRarities, condition, ...proposalCandidate } = candidate;
+  const { searchedSlots: _searchedSlots, searchedRarities: _searchedRarities, condition, ...proposalCandidate } = candidate;
   const proposal = { ...proposalCandidate, ...session.contextIds, buildTarget: call.args.buildTarget,
     slotName: slotNames[candidate.slot], rarityName: rarityNames[candidate.rarity],
     goalName: goalNames[candidate.goal], target: candidate.rarity === 'epic' ? 'epic' : 'late' };
-  const losses = candidate.losses.length ? candidate.losses.join(', ') : '확인된 일반 능력치 손실 없음';
-  const answer = `${proposal.basis === 'epic' ? '영웅 장비 5부위' : '현재 후반 장비 적용 상태'}를 기준으로 ` +
-    `${searchedSlots.join('·')} 부위의 ${searchedRarities.join('·')} 장비 중 ` +
-    `${candidate.checkedCount}개 호환 후보를 검사했고, 결과 ${candidate.returnedCount}개를 전달받았어요. ` +
-    (condition ? `${proposal.goalName} ${condition.operator} ${condition.value} 조건을 충족한 후보는 ${condition.matchedCount}개예요. ` : '') +
-    `${proposal.slotName}: ${proposal.currentName ?? '선택 안 함'} → ${proposal.name}(${proposal.rarityName})을 제안해요. ` +
-    `${proposal.goalName}: ${proposal.before} → ${proposal.after}로 바뀝니다. ` +
-    `주요 손실: ${losses}. 고유 효과와 미확인 규칙은 이 비교에 포함되지 않았어요. ` +
+  const stage = proposal.target === 'epic' ? '영웅 단계 교체안' : '전설·초월 후반 업그레이드안';
+  const losses = candidate.losses.length ? `대신 ${candidate.losses.join(', ')} 손실이 있어요. `
+    : '확인된 주요 능력치 손실은 없어요. ';
+  const goalChange = proposal.goal === 'attackSpeed' && proposal.additionalAttackSpeed
+    ? `추가 공속 ${proposal.additionalAttackSpeed.before} → ${proposal.additionalAttackSpeed.after}, ` +
+      `최종 공속 ${proposal.before} → ${proposal.after}`
+    : `${proposal.goalName} ${proposal.before} → ${proposal.after}`;
+  const answer = `${stage}으로 ${proposal.slotName}의 ${proposal.currentName ?? '현재 장비'} 대신 ` +
+    `${proposal.name}(${proposal.rarityName}) 선택을 추천드려요. ` +
+    `${goalChange}로 바뀌어요. ${losses}` +
+    (condition ? `${proposal.goalName} ${condition.operator} ${condition.value} 조건에 맞는 후보는 ${condition.matchedCount}개예요. ` : '') +
     `${call.args.buildTarget === 'lumi' ? 'LUMI 시험 빌드' : 'Route Maker'}의 ` +
     `${proposal.target === 'epic' ? '영웅 목표 장비' : '후반 장비 세트 1'}에 이렇게 바꿀까요?`;
   return { answer, proposal };

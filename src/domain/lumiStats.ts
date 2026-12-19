@@ -80,19 +80,23 @@ export function calculateLumiStats(data: GameData, characterId: string, weaponTy
     part('실험체 공격 속도 상한', base('attackSpeedLimit')),
     part('실험체 공격 속도 하한', base('attackSpeedMin'))];
   const code = officialCharacterCode(characterId, official);
-  const [characterSpeed, speedGrowth, weaponSpeed, characterRatio, ratioGrowth, equipmentRatio,
-    masteryRatio, speedLimit, speedMin] = attackSpeedParts.map((entry) => entry.value);
+  const [characterSpeed, speedGrowth, weaponSpeed, characterRatio, ratioGrowth, , ,
+    speedLimit, speedMin] = attackSpeedParts.map((entry) => entry.value);
+  // These are the percentage-point inputs used by the confirmed static formulas, never the base attack speed.
+  const extraAttackSpeedParts = code === 57 ? attackSpeedParts.slice(5, 7) : attackSpeedParts.slice(3, 7);
+  const extraAttackSpeedRatio: StatLine = { key: 'extraAttackSpeedRatio', label: '총 추가 공속 증가율',
+    parts: extraAttackSpeedParts, knownSum: sum(extraAttackSpeedParts), unit: '%' };
   let finalAttackSpeed: number | null = null;
   let attackSpeedNote: string | undefined;
   if (code === 57) {
     // Martina's camera uses charge duration and interview/broadcast states, not a normal fire rate.
     attackSpeedNote = '마르티나의 공격 주기와 상태별 규칙 확인 필요';
-    if (attack.knownSum !== null && equipmentRatio !== null && masteryRatio !== null &&
+    if (attack.knownSum !== null && extraAttackSpeedRatio.knownSum !== null &&
       characterRatio === 0 && ratioGrowth === 0) {
       // Official 1.22: each 1%p of additional attack speed grants 0.2% attack power.
       // Convert the pre-passive total once; the passive gain is not its own base.
       attack.parts.push(part('재생(P) 추가 공격력',
-        attack.knownSum * 0.2 * ((equipmentRatio + masteryRatio) / 100)));
+        attack.knownSum * 0.2 * (extraAttackSpeedRatio.knownSum / 100)));
       attack.knownSum = sum(attack.parts);
     } else {
       attack.knownSum = null;
@@ -109,12 +113,11 @@ export function calculateLumiStats(data: GameData, characterId: string, weaponTy
       finalAttackSpeed = Math.min(speedLimit, Math.max(speedMin,
         correctedAttackSpeed(characterSpeed + weaponSpeed + 0.025 * (characterLevel - 1))));
     }
-    if (attack.knownSum !== null && equipmentRatio !== null && masteryRatio !== null &&
-      characterRatio !== null && ratioGrowth !== null) {
+    if (attack.knownSum !== null && extraAttackSpeedRatio.knownSum !== null) {
       // 1%p extra attack speed grants 0.15% of pre-conversion attack power once.
       // Do not feed this result back into its own conversion base.
       attack.parts.push(part('검의 기억(P) 추가 공격력',
-        attack.knownSum * 0.15 * ((equipmentRatio + masteryRatio + characterRatio + ratioGrowth) / 100)));
+        attack.knownSum * 0.15 * (extraAttackSpeedRatio.knownSum / 100)));
       attack.knownSum = sum(attack.parts);
     } else {
       attack.knownSum = null;
@@ -123,7 +126,7 @@ export function calculateLumiStats(data: GameData, characterId: string, weaponTy
   } else if (attackSpeedParts.every((entry) => entry.value !== null) &&
     speedLimit! >= speedMin!) {
     const raw = (characterSpeed! + speedGrowth! + weaponSpeed!) *
-      (1 + (characterRatio! + ratioGrowth! + equipmentRatio! + masteryRatio!) / 100);
+      (1 + extraAttackSpeedRatio.knownSum! / 100);
     finalAttackSpeed = Math.min(speedLimit!, Math.max(speedMin!, correctedAttackSpeed(raw)));
   }
   const attackSpeed: StatLine = { key: 'attackSpeed', label: '공격 속도', parts: attackSpeedParts,
@@ -166,7 +169,7 @@ export function calculateLumiStats(data: GameData, characterId: string, weaponTy
   const basicAttack: StatLine = { key: 'basicAttackAmpRatio', label: '기본 공격 증폭 (숙련도)',
     parts: [part('무기 숙련도', basicRatio === null ? null : basicRatio * 100, '%')],
     knownSum: basicRatio === null ? null : basicRatio * 100, unit: '%', note: '실제 피해량 계산은 포함하지 않음' };
-  return [attack, fixedPen, percentPen, attackSpeed, critical, skillAmp, defense, cooldown, moveSpeed,
+  return [attack, fixedPen, percentPen, attackSpeed, extraAttackSpeedRatio, critical, skillAmp, defense, cooldown, moveSpeed,
     moveSpeedRatio, maxHp, hpRegen,
     basicAttack, masterySkill];
 }

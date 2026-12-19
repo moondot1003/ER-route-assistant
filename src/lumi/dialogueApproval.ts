@@ -18,12 +18,12 @@ export type ApprovalResult = { handled: false } | {
 
 export function resolveLumiApproval(message: string, pending: PendingLumiProposal | null,
   data: GameData, routeSelection: SelectionState, draft: LumiDraft): ApprovalResult {
-  const normalized = message.trim().replace(/[.!?。！]+$/u, '').replace(/\s+/gu, ' ');
-  const yes = /^(응|네|예|좋아|그래|그걸로 해줘|그렇게 해줘|적용해줘|승인해줘)$/u.test(normalized);
-  const no = /^(아니|아니요|취소|안 할래|안할래|괜찮아|그만)$/u.test(normalized);
+  const normalized = message.trim().replace(/[,，.!?。！]+/gu, ' ').replace(/\s+/gu, ' ').trim();
+  const yes = /^(?:(?:응|네|예|좋아|그래)(?: (?:부탁해|부탁해요|그렇게 해줘|그걸로 해줘|바꿔줘|적용해줘|해주세요))?|그걸로 해줘|그렇게 해줘|적용해줘|승인해줘)$/u.test(normalized);
+  const no = /^(?:아니|아니요|취소|안 할래|안할래|괜찮아|그만|아니 괜찮아|아니 안 할래)$/u.test(normalized);
   if (!yes && !no) {
-    if (pending && /^(응|네|좋아|그래|그걸로|적용)/u.test(normalized))
-      return { handled: true, answer: '제안 대상이나 장비가 더 언급되어 어느 변경을 승인하신 건지 확인이 필요해요. 제시한 한 건을 승인하려면 “응”, 다른 변경을 원하면 구체적으로 말씀해 주세요.', pending };
+    if (pending && /^(응|네|예|좋아|그래|그걸로|적용)/u.test(normalized))
+      return { handled: true, answer: `직전 제안은 ${pending.proposal.buildTarget === 'lumi' ? 'LUMI 시험 빌드' : 'Route Maker'}의 ${pending.proposal.slotName} 장비를 ${pending.proposal.name}로 바꾸는 한 건이에요. 조건이나 장비를 바꾸고 싶으시면 구체적으로 알려주세요.`, pending };
     return { handled: false };
   }
   if (no) return { handled: true, answer: pending ? '제안을 취소했어요. 빌드는 그대로예요.' : '보류 중인 제안이 없어요. 빌드는 그대로예요.', pending: null };

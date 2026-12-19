@@ -15,7 +15,8 @@ const labels: Record<LumiStatKey, string> = {
   criticalStrikeChance: '치명타 확률', penetrationDefense: '방어력 관통',
 };
 const round = (value: number) => Math.round(value * 100) / 100;
-const number = (value: number) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(round(value));
+export const formatLumiNumber = (value: number) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(round(value));
+const number = formatLumiNumber;
 const lineValue = (rows: readonly StatLine[], key: string): number | null => {
   const line = rows.find((entry) => entry.key === key);
   return line?.knownSum !== undefined && !line.note ? line.knownSum : null;

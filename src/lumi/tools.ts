@@ -3,7 +3,7 @@ import { epicEquipmentOptions, equipmentSlotLabels, equipmentSlots } from '../do
 import { lateEquipmentOptions } from '../domain/buildSelections';
 import { previewLumiEquipment, type LumiDraft } from '../domain/lumiBuild';
 import { calculateLumiStats } from '../domain/lumiStats';
-import { summarizeLumiStats } from '../domain/lumiStatSummary';
+import { formatLumiNumber, summarizeLumiStats } from '../domain/lumiStatSummary';
 import { recommendRoutes } from '../domain/routeRecommendations';
 import type { Equipment, EquipmentSelection, EquipmentSlot, GameData } from '../domain/models';
 import type { LumiStatKey } from '../domain/lumiStatSummary';
@@ -27,6 +27,23 @@ const goals = new Set<LumiStatKey>([
 const lineText = (line: ReturnType<typeof summarizeLumiStats>[number]) =>
   line.tokens.map((part) => `${part.text}${part.delta ? ` ${part.delta}` : ''}`).join('');
 const plainText = (line: ReturnType<typeof summarizeLumiStats>[number]) => line.tokens.map((part) => part.text).join('');
+const bonusSpeedText = (rows: ReturnType<typeof calculateLumiStats>) => {
+  const value = rows.find((line) => line.key === 'extraAttackSpeedRatio')?.knownSum;
+  return typeof value === 'number' && Number.isFinite(value) ? `${formatLumiNumber(value)}%` : '계산 확인 필요';
+};
+const comparisons = (before: ReturnType<typeof summarizeLumiStats>,
+  after: ReturnType<typeof summarizeLumiStats>) => Object.fromEntries(after.map((row) => {
+    const previous = before.find((entry) => entry.key === row.key)!;
+    return [row.label, `${plainText(previous)} → ${plainText(row)}`];
+  }));
+const comparisonText = (row: ReturnType<typeof summarizeLumiStats>[number],
+  before: ReturnType<typeof summarizeLumiStats>, beforeStats: ReturnType<typeof calculateLumiStats>,
+  afterStats: ReturnType<typeof calculateLumiStats>) => {
+  const previous = before.find((entry) => entry.key === row.key)!;
+  const final = `${plainText(previous)} → ${plainText(row)}`;
+  return row.key === 'attackSpeed'
+    ? `추가 공속 ${bonusSpeedText(beforeStats)} → ${bonusSpeedText(afterStats)}, 최종 공속 ${final}` : final;
+};
 const normalizeName = (name: string) => name.normalize('NFKC').replace(/\s+/gu, '').toLocaleLowerCase('ko-KR');
 const officialItemId = (item: Equipment) => /^official:item:(\d+)$/.exec(item.id)?.[1] ?? null;
 
@@ -52,8 +69,9 @@ function statsWith(data: GameData, draft: LumiDraft, equipment: EquipmentSelecti
 function assessCandidate(data: GameData, draft: LumiDraft, basis: EquipmentSelection,
   basisStats: ReturnType<typeof statsWith>, before: ReturnType<typeof summarizeLumiStats>,
   item: Equipment, slot: EquipmentSlot) {
-  const after = summarizeLumiStats(statsWith(data, draft, { ...basis, [slot]: item.id }), basisStats);
-  return { before, after, changes: after.filter((row) => row.tokens.some((part) => part.delta)),
+  const afterStats = statsWith(data, draft, { ...basis, [slot]: item.id });
+  const after = summarizeLumiStats(afterStats, basisStats);
+  return { before, after, afterStats, changes: after.filter((row) => row.tokens.some((part) => part.delta)),
     losses: after.filter((row) => row.tokens.some((part) => part.direction === 'down')) };
 }
 
@@ -107,8 +125,14 @@ export function executeLumiTool(call: LumiToolCall, data: GameData, draft: LumiD
     if (Object.keys(call.args).length) throw Error('잘못된 도구 입력');
     const reference = calculateLumiStats(data, draft.importedSelection.characterId,
       draft.importedSelection.weaponTypeId, draft.importedSelection.equipment, draft.characterLevel, draft.masteryLevel);
-    const rows = summarizeLumiStats(selectedStats(data, draft), reference);
+    const currentStats = selectedStats(data, draft);
+    const rows = summarizeLumiStats(currentStats, reference);
+    const beforeRows = summarizeLumiStats(reference);
+    const afterRows = summarizeLumiStats(currentStats);
     return { name: call.name, result: { stats: Object.fromEntries(rows.map((row) => [row.label, lineText(row)])),
+      comparison: comparisons(beforeRows, afterRows),
+      attackSpeed: { additionalRatio: `${bonusSpeedText(reference)} → ${bonusSpeedText(currentStats)}`,
+        final: `${plainText(beforeRows.find((row) => row.key === 'attackSpeed')!)} → ${plainText(afterRows.find((row) => row.key === 'attackSpeed')!)}` },
       scope: '정적 빌드의 확인된 수치만 표시. 패시브·특성·일시적 버프는 일부 제외.' } };
   }
   if (call.name === 'find_equipment_candidates') {
@@ -163,7 +187,12 @@ export function executeLumiTool(call: LumiToolCall, data: GameData, draft: LumiD
         rarityName: rarityLabels[item.rarity as typeof rarityOrder[number]],
         currentItemId: currentItem?.id ?? null, currentName: currentItem?.name ?? null,
         before: plainText(targetBefore), after: plainText(targetAfter),
-        losses: losses.slice(0, 3).map((row) => `${row.label}: ${lineText(row)}`) };
+        ...(goal === 'attackSpeed' ? { additionalAttackSpeed: {
+          before: bonusSpeedText(baselineStats), after: bonusSpeedText(assessment.afterStats),
+        } } : {}),
+        losses: losses.slice(0, 3).map((row) => {
+          return `${row.label}: ${comparisonText(row, assessment.before, baselineStats, assessment.afterStats)}`;
+        }) };
     });
     const result = {
       source: data.metadata.source, basis,
@@ -205,7 +234,10 @@ export function executeLumiTool(call: LumiToolCall, data: GameData, draft: LumiD
       current: data.equipment.find((item) => item.id === baseline[typedSlot])?.name ?? null,
       before: Object.fromEntries(assessment.before.map((row) => [row.label, plainText(row)])),
       after: Object.fromEntries(assessment.after.map((row) => [row.label, plainText(row)])),
-      changes: Object.fromEntries(assessment.changes.map((row) => [row.label, lineText(row)])),
+      changes: Object.fromEntries(assessment.changes.map((row) => [row.label,
+        comparisonText(row, assessment.before, baselineStats, assessment.afterStats)])),
+      additionalAttackSpeed: { before: bonusSpeedText(baselineStats),
+        after: bonusSpeedText(assessment.afterStats) },
       losses: assessment.losses.map((row) => row.label),
       unknown: assessment.after.filter((row) => row.tokens[0]?.text === '계산 확인 필요').map((row) => row.label),
       note: '같은 실험체·무기·레벨·숙련도·다른 장비 조건에서 비교; 고유 효과 제외',
